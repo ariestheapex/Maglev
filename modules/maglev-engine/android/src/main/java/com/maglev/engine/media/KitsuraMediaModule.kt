@@ -28,6 +28,33 @@ class KitsuraMediaModule : Module() {
                 tags["albumArtist"]?.let { tag.albumArtist = it }
                 tags["year"]?.let { tag.year = it }
                 tags["track"]?.let { tag.track = it }
+
+                if (tags["artworkAction"] == "remove") {
+                    tag.clearAlbumImage()
+                } else if (tags["artworkAction"] == "replace") {
+                    val imageUri = Uri.parse(tags["artworkUri"] ?: error("No artwork selected"))
+                    require(imageUri.scheme == "content" || imageUri.scheme == "file")
+                    val bytes = context.contentResolver.openInputStream(imageUri)?.use { stream ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val count = stream.read(buffer)
+                            if (count < 0) break
+                            require(out.size() + count <= 5 * 1024 * 1024) {
+                                "Artwork exceeds 5 MB"
+                            }
+                            out.write(buffer, 0, count)
+                        }
+                        out.toByteArray()
+                    } ?: error("Cannot read artwork")
+                    val options = android.graphics.BitmapFactory.Options()
+                    options.inJustDecodeBounds = true
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                    val mime = options.outMimeType
+                    require(mime == "image/jpeg" || mime == "image/png")
+                    require(options.outWidth in 1..4096 && options.outHeight in 1..4096)
+                    tag.setAlbumImage(bytes, mime)
+                }
                 mp3.id3v2Tag = tag
                 mp3.save(output.absolutePath)
                 Uri.fromFile(output).toString()

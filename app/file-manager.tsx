@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Directory, File } from 'expo-file-system';
+import * as ArtworkPicker from 'expo-document-picker';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 
 const media = requireOptionalNativeModule<{
@@ -60,6 +61,22 @@ export default function FileManager() {
   const [editing,setEditing]=useState<string|null>(null);
   const tagFields=['title','artist','album','albumArtist','year','track'];
   const lock = useRef(false);
+
+  async function pickArtwork() {
+    if(lock.current)return;
+    lock.current=true;setBusy(true);
+    try {
+      const result=await ArtworkPicker.getDocumentAsync({
+        type:['image/jpeg','image/png'],
+        copyToCacheDirectory:false
+      });
+      if(!result.canceled&&result.assets?.length)
+        setTags(old=>({...old,artworkAction:'replace',
+          artworkUri:result.assets[0].uri,
+          artworkName:result.assets[0].name}));
+    } catch {Alert.alert('Unable to select artwork');}
+    finally {lock.current=false;setBusy(false);}
+  }
 
   async function loadTags(uri:string) {
     if(lock.current||!media)return;
@@ -232,6 +249,13 @@ export default function FileManager() {
       <Action label="Edit MP3 tags" disabled={busy||!media} onPress={()=>void loadTags(chosen[0].uri)}/>
       {editing===chosen[0].uri&&<View style={{gap:8}}>
         {tagFields.map(key=><TextInput key={key} editable={!busy} value={tags[key]??''} onChangeText={v=>setTags(old=>({...old,[key]:v}))} placeholder={key} placeholderTextColor="#83C8FF" style={{...text,padding:10,backgroundColor:'#07121F'}}/>)}
+        <Text style={muted}>Album artwork</Text>
+        <Text style={text}>{tags.artworkAction==='replace'
+          ? tags.artworkName : tags.artworkAction==='remove'
+          ? 'Remove artwork from edited copy' : 'Keep original artwork'}</Text>
+        <Action label="Choose artwork" disabled={busy} onPress={()=>void pickArtwork()}/>
+        <Action label="Remove artwork" disabled={busy} onPress={()=>setTags(old=>({...old,artworkAction:'remove'}))}/>
+        <Action label="Keep original artwork" disabled={busy} onPress={()=>setTags(old=>({...old,artworkAction:'keep'}))}/>
         <Action label="Save edited copy" disabled={busy} onPress={()=>void saveTags(chosen[0])}/>
         <Action label="Close editor" disabled={busy} onPress={()=>setEditing(null)}/>
       </View>}
