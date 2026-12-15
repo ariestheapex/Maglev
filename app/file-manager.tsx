@@ -80,6 +80,54 @@ export default function FileManager() {
       {text:'Continue',style:destructive?'destructive':'default',onPress:()=>resolve(true)},
     ],{cancelable:true,onDismiss:()=>resolve(false)}));
   }
+
+  async function organizeMusic() {
+    if(lock.current||!media||!current||!chosen.length)return;
+    lock.current=true;setBusy(true);setError('');setNotice('');
+    let done=0, skipped=0;
+    try {
+      const clean=(v:string|null,fallback:string)=>
+        (v||fallback).replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g,'_')
+          .trim().slice(0,60).replace(/[. ]+$/,'')||fallback;
+      const items:{uri:string;name:string;artist:string;album:string}[]=[];
+      for(const f of chosen) {
+        try {
+          const tags=await media.inspect(f.uri);
+          if(!tags.mimeType?.startsWith('audio/')){skipped++;continue;}
+          items.push({uri:f.uri,name:f.name,
+            artist:clean(tags.albumArtist||tags.artist,'Unknown Artist'),
+            album:clean(tags.album,'Unknown Album')});
+        } catch {skipped++;}
+      }
+      if(!items.length)throw new Error('No readable audio files selected');
+      let dest:Directory;
+      try {dest=await Directory.pickDirectoryAsync();}catch{return;}
+      const preview=items.map(f=>f.artist+'/'+f.album+'/'+f.name).join('\n');
+      if(!await confirm('Organize music?',
+        'Copy '+items.length+' files to '+dest.name+
+        '. Originals retained. Skipped: '+skipped+'\n'+preview.slice(0,1400),false))return;
+      function folder(parent:Directory,name:string):Directory {
+        const existing=parent.list().find(e=>e.name.normalize('NFC').toLowerCase()===name.normalize('NFC').toLowerCase());
+        if(existing instanceof Directory)return existing;
+        if(existing)throw new Error('Folder name collision: '+name);
+        assertVacant(parent.list().map(e=>e.name),[name]);
+        return parent.createDirectory(name);
+      }
+      for(const item of items) {
+        const file=current.list().find((f):f is File=>f instanceof File&&f.uri===item.uri&&f.name===item.name);
+        if(!file)throw new Error('Source changed');
+        const target=folder(folder(dest,item.artist),item.album);
+        assertVacant(target.list().map(f=>f.name),[item.name]);
+        await file.copy(target,{overwrite:false});
+        done++;
+      }
+      setNotice(done+' files organized. '+skipped+' skipped.');
+    } catch(e) {
+      setNotice(done+' files copied before stopping.');
+      setError(e instanceof Error?e.message:'Organization failed');
+    } finally {lock.current=false;setBusy(false);}
+  }
+
   async function run(op: Operation) {
     if(lock.current || !current || (op!=='folder' && !chosen.length)) return;
     lock.current=true;setBusy(true);setError('');setNotice('');
@@ -143,7 +191,7 @@ export default function FileManager() {
       <Action label={'Case: '+casing} disabled={busy} onPress={()=>setCasing(v=>v==='Original'?'Uppercase':v==='Uppercase'?'Lowercase':'Original')}/>
       <Text style={muted}>Changing extensions does not convert file formats.</Text>
       {chosen.length===1&&<><TextInput editable={!busy} value={newName} onChangeText={setNewName} placeholder="Full new filename (include extension)" placeholderTextColor="#83C8FF" style={{...text,padding:10,backgroundColor:'#07121F'}}/><Action label="Inspect media metadata" disabled={busy} onPress={()=>void inspectMedia(chosen[0].uri)}/><Action label="Rename file" disabled={busy||!newName.trim()} onPress={()=>void run('rename')}/></>}
-      <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><Action label="Apply batch rename" disabled={busy||plan.some(r=>!!r.problem)} onPress={()=>void run('batch')}/><Action label="Copy to folder" disabled={busy} onPress={()=>void run('copy')}/><Action label="Move to folder" disabled={busy} onPress={()=>void run('move')}/><Action label="Delete files" disabled={busy} onPress={()=>void run('delete')}/></View><Action label="Clear selection" disabled={busy} onPress={()=>setSelected([])}/>{plan.slice(0,100).map((r,i)=><Text key={i} style={r.problem?{color:'#FF8080'}:muted}>{r.from} → {r.to}{r.problem?' · '+r.problem:''}</Text>)}</View>}
+      <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><Action label="Apply batch rename" disabled={busy||plan.some(r=>!!r.problem)} onPress={()=>void run('batch')}/><Action label="Organize music" disabled={busy||!media} onPress={()=>void organizeMusic()}/><Action label="Copy to folder" disabled={busy} onPress={()=>void run('copy')}/><Action label="Move to folder" disabled={busy} onPress={()=>void run('move')}/><Action label="Delete files" disabled={busy} onPress={()=>void run('delete')}/></View><Action label="Clear selection" disabled={busy} onPress={()=>setSelected([])}/>{plan.slice(0,100).map((r,i)=><Text key={i} style={r.problem?{color:'#FF8080'}:muted}>{r.from} → {r.to}{r.problem?' · '+r.problem:''}</Text>)}</View>}
     </View>} ListEmptyComponent={<Text style={muted}>{current?'No matching files':'Select a folder to begin.'}</Text>} renderItem={({item})=>{
       const folder=item instanceof Directory;
       const checked=selected.includes(item.uri);
