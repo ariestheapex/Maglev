@@ -46,6 +46,8 @@ import { useAddedTray } from '../../components/search/AddedTray';
 import { useSubtitleAvailability } from '../../components/subtitles/useSubtitleEntry';
 import { bannerPlan, buildAsk } from '../../utils/addedTray';
 import { isVideoResult } from '../../utils/mediaKind';
+import { UsenetPanel } from '../../components/search/UsenetPanel';
+import { useUsenetSearch } from '../../utils/search/useUsenetSearch';
 import { SoulseekPanel } from '../../components/search/SoulseekPanel';
 import { useSoulseekSearch } from '../../utils/search/useSoulseekSearch';
 import { NETWORKS, existingCounts, existingNetwork, leadingNetwork, type Network, type NetworkSelection } from '../../utils/search/networkRouting';
@@ -199,6 +201,7 @@ export default function SearchScreen() {
   }, [engPrefs]);
   const category: Category = categories.includes(prefs.lastCategory) ? prefs.lastCategory : 'all';
 
+  const usenet = useUsenetSearch(trimmed, networkChoice === 'auto' || networkChoice === 'usenet', category);
   const eligible = useMemo(() => eligibleProviders(category, engPrefs), [category, engPrefs]);
   const onProviders = useMemo(
     () => prefs.enabled.map((id) => providers.get(id)).filter((p): p is NonNullable<typeof p> => !!p),
@@ -502,14 +505,13 @@ export default function SearchScreen() {
   // Rows the user has had on screen keep their slots while later sources answer; new rows are ranked
   // below them. A new sort, source filter or search ranks everything again (and the list starts at the top).
   const baseNetworkCounts = useMemo(() => existingCounts((update?.results ?? []).filter((r) => passesResultFilter(r, { hideDead: hideNoShare, ...sizeFilter }))), [update, hideNoShare, sizeFilter]);
-  const networkCounts = useMemo(() => ({ ...baseNetworkCounts, ...(slsk.connected ? { soulseek: slsk.rows.length } : {}) }), [baseNetworkCounts, slsk.connected, slsk.rows.length]);
+  const networkCounts = useMemo(() => ({ ...baseNetworkCounts, ...(usenet.configured && usenet.ready ? { usenet: usenet.rows.length } : {}), ...(slsk.connected ? { soulseek: slsk.rows.length } : {}) }), [baseNetworkCounts, slsk.connected, slsk.rows.length, usenet.configured, usenet.ready, usenet.rows.length]);
   const activeNetwork = networkChoice === 'auto' ? autoNetwork : networkChoice;
-  const networkUnavailable = activeNetwork === 'usenet';
   useEffect(() => {
-    if (networkChoice !== 'auto' || !update?.done || slsk.busy || networkLocked.current) return;
+    if (networkChoice !== 'auto' || !update?.done || slsk.busy || usenet.busy || networkLocked.current) return;
     networkLocked.current = true;
     setAutoNetwork(leadingNetwork(networkCounts));
-  }, [networkChoice, update, networkCounts, slsk.busy]);
+  }, [networkChoice, update, networkCounts, slsk.busy, usenet.busy]);
   const chooseNetwork = (choice: NetworkSelection) => {
     networkLocked.current = choice !== 'auto';
     setNetworkChoice(choice);
@@ -961,7 +963,7 @@ export default function SearchScreen() {
             {networkChoice === 'auto' && autoNetwork ? `Auto selected ${networkLabels[autoNetwork]} · ` : ''}Swipe here to change platform
           </Text>
         </View>
-        <Text style={{ color: colors.textMuted }}>Connected Soulseek is included in Auto searches. Usenet is not connected yet.</Text>
+        <Text style={{ color: colors.textMuted }}>Configured Soulseek and Usenet sources are included in Auto searches.</Text>
       </View>
       <View accessibilityRole="radiogroup" accessibilityLabel="Category">
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.catScroll} contentContainerStyle={styles.chips}>
@@ -975,9 +977,7 @@ export default function SearchScreen() {
           <NoticeBanner notice={notice} onDismiss={dismiss} />
         </View>
       ) : null}
-      <View style={styles.body}>{activeNetwork === 'soulseek' ? <SoulseekPanel connected={slsk.connected} onConnect={slsk.connect} onConnectSaved={slsk.connectSaved} onDisconnect={slsk.disconnect} rows={slsk.rows} busy={slsk.busy} error={slsk.error} /> : networkUnavailable ? (
-        <EmptyBlock icon="search" title={`${networkLabels[activeNetwork as Network]} is not connected`} body="This network engine is not integrated in this development checkpoint. No results are fabricated." />
-      ) : body}</View>
+      <View style={styles.body}>{activeNetwork === 'soulseek' ? <SoulseekPanel connected={slsk.connected} onConnect={slsk.connect} onConnectSaved={slsk.connectSaved} onDisconnect={slsk.disconnect} rows={slsk.rows} busy={slsk.busy} error={slsk.error} /> : activeNetwork === 'usenet' ? <UsenetPanel search={usenet} onInteraction={() => { networkLocked.current = true; }} /> : body}</View>
       {solvingProvider?.cloudflare ? (
         <CloudflareSolverSheet
           visible
