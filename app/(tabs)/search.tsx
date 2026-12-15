@@ -46,6 +46,8 @@ import { useAddedTray } from '../../components/search/AddedTray';
 import { useSubtitleAvailability } from '../../components/subtitles/useSubtitleEntry';
 import { bannerPlan, buildAsk } from '../../utils/addedTray';
 import { isVideoResult } from '../../utils/mediaKind';
+import { SoulseekPanel } from '../../components/search/SoulseekPanel';
+import { useSoulseekSearch } from '../../utils/search/useSoulseekSearch';
 import { NETWORKS, existingCounts, existingNetwork, leadingNetwork, type Network, type NetworkSelection } from '../../utils/search/networkRouting';
 
 const DEBOUNCE_MS = 400;
@@ -185,6 +187,7 @@ export default function SearchScreen() {
   const [rankTick, setRankTick] = useState(0);
 
   const trimmed = query.trim();
+  const slsk = useSoulseekSearch(trimmed, networkChoice === 'auto' || networkChoice === 'soulseek');
   const providers = useMemo(() => providerMap(prefs), [prefs]);
 
   const extra = useMemo(() => buildExtraProviders(prefs.torznab), [prefs.torznab]);
@@ -498,14 +501,15 @@ export default function SearchScreen() {
 
   // Rows the user has had on screen keep their slots while later sources answer; new rows are ranked
   // below them. A new sort, source filter or search ranks everything again (and the list starts at the top).
-  const networkCounts = useMemo(() => existingCounts((update?.results ?? []).filter((r) => passesResultFilter(r, { hideDead: hideNoShare, ...sizeFilter }))), [update, hideNoShare, sizeFilter]);
+  const baseNetworkCounts = useMemo(() => existingCounts((update?.results ?? []).filter((r) => passesResultFilter(r, { hideDead: hideNoShare, ...sizeFilter }))), [update, hideNoShare, sizeFilter]);
+  const networkCounts = useMemo(() => ({ ...baseNetworkCounts, ...(slsk.connected ? { soulseek: slsk.rows.length } : {}) }), [baseNetworkCounts, slsk.connected, slsk.rows.length]);
   const activeNetwork = networkChoice === 'auto' ? autoNetwork : networkChoice;
-  const networkUnavailable = activeNetwork === 'soulseek' || activeNetwork === 'usenet';
+  const networkUnavailable = activeNetwork === 'usenet';
   useEffect(() => {
-    if (networkChoice !== 'auto' || !update?.done || networkLocked.current) return;
+    if (networkChoice !== 'auto' || !update?.done || slsk.busy || networkLocked.current) return;
     networkLocked.current = true;
     setAutoNetwork(leadingNetwork(networkCounts));
-  }, [networkChoice, update, networkCounts]);
+  }, [networkChoice, update, networkCounts, slsk.busy]);
   const chooseNetwork = (choice: NetworkSelection) => {
     networkLocked.current = choice !== 'auto';
     setNetworkChoice(choice);
@@ -957,7 +961,7 @@ export default function SearchScreen() {
             {networkChoice === 'auto' && autoNetwork ? `Auto selected ${networkLabels[autoNetwork]} · ` : ''}Swipe here to change platform
           </Text>
         </View>
-        <Text style={{ color: colors.textMuted }}>Existing enabled sources are searched together. Tabs filter their results; other networks require integration.</Text>
+        <Text style={{ color: colors.textMuted }}>Connected Soulseek is included in Auto searches. Usenet is not connected yet.</Text>
       </View>
       <View accessibilityRole="radiogroup" accessibilityLabel="Category">
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.catScroll} contentContainerStyle={styles.chips}>
@@ -971,7 +975,7 @@ export default function SearchScreen() {
           <NoticeBanner notice={notice} onDismiss={dismiss} />
         </View>
       ) : null}
-      <View style={styles.body}>{networkUnavailable ? (
+      <View style={styles.body}>{activeNetwork === 'soulseek' ? <SoulseekPanel connected={slsk.connected} onConnect={slsk.connect} onDisconnect={slsk.disconnect} rows={slsk.rows} busy={slsk.busy} error={slsk.error} /> : networkUnavailable ? (
         <EmptyBlock icon="search" title={`${networkLabels[activeNetwork as Network]} is not connected`} body="This network engine is not integrated in this development checkpoint. No results are fabricated." />
       ) : body}</View>
       {solvingProvider?.cloudflare ? (

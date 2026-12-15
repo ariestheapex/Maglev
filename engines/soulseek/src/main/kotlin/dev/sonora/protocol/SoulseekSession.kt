@@ -282,6 +282,8 @@ class SoulseekSession(
         return token
     }
 
+    fun cancelSearch(token: Long) { searches.remove(token) }
+
     private fun onServerMessage(message: Message) {
         when (message.code) {
             ConnectToPeer.CODE -> handleConnectToPeer(message.body)
