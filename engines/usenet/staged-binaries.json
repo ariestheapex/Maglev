@@ -1,0 +1,55 @@
+{
+  "asset": "https://github.com/nzbgetcom/nzbget/releases/download/v26.3/nzbget-26.3-bin-android.run",
+  "archive_sha256": "a9b6b58f74a0411a75aa2a285a002583b7db6d1f2344b596910411927f0a9b9e",
+  "source": "https://github.com/nzbgetcom/nzbget/tree/v26.3",
+  "files": [
+    {
+      "abi": "arm64-v8a",
+      "tool": "nzbget",
+      "sha256": "7ef1558fd0b7fc252d536435323dca4d7d120b4ebeb5a851197d96d0c0af73ea",
+      "elf_pass": true
+    },
+    {
+      "abi": "arm64-v8a",
+      "tool": "7za",
+      "sha256": "bc5ee9377992f40c1f947bdbd23881fcb650b3fa82fcd31a7e0bb3883c527bda",
+      "elf_pass": true
+    },
+    {
+      "abi": "arm64-v8a",
+      "tool": "unrar",
+      "sha256": "dc5464209a672588f63fa3f732bb15e7ebfba46bec5e76bdf9a6821d18eb49da",
+      "elf_pass": true
+    },
+    {
+      "abi": "arm64-v8a",
+      "tool": "unrar7",
+      "sha256": "d380ca9f67aca1f5bab0c1c3cac0f95aa98d82cb063864bb7b687fffd62b31bb",
+      "elf_pass": true
+    },
+    {
+      "abi": "armeabi-v7a",
+      "tool": "nzbget",
+      "sha256": "109492bc325ba54d0256ef82ad3f8142e3088b8444a0b556e94b2fbb190a1551",
+      "elf_pass": true
+    },
+    {
+      "abi": "armeabi-v7a",
+      "tool": "7za",
+      "sha256": "41655c31f179282ed5e24a9b568e5ff66bd2d9bd7cc6e1aaa0345e750e777bc8",
+      "elf_pass": true
+    },
+    {
+      "abi": "armeabi-v7a",
+      "tool": "unrar",
+      "sha256": "f25471e7f610d93c40c48ab3dd19554aa2f09fdac764ebbb21a134cf5a9b989e",
+      "elf_pass": true
+    },
+    {
+      "abi": "armeabi-v7a",
+      "tool": "unrar7",
+      "sha256": "2b325cdaeed9af6d3b707d21b112a204ceffc6777ed1dd35f45b6fbffafaf620",
+      "elf_pass": true
+    }
+  ]
+}
