@@ -1,6 +1,16 @@
 {
-  "platforms": ["android"],
+  "platforms": [
+    "android"
+  ],
   "android": {
-    "modules": ["com.maglev.engine.MaglevEngineModule", "com.maglev.engine.watch.MaglevWatchModule", "com.maglev.engine.share.MaglevQuickShareModule", "com.maglev.engine.soulseek.KitsuraSoulseekModule", "com.maglev.engine.usenet.KitsuraUsenetModule", "com.maglev.engine.aria.KitsuraAriaModule"]
+    "modules": [
+      "com.maglev.engine.MaglevEngineModule",
+      "com.maglev.engine.watch.MaglevWatchModule",
+      "com.maglev.engine.share.MaglevQuickShareModule",
+      "com.maglev.engine.soulseek.KitsuraSoulseekModule",
+      "com.maglev.engine.usenet.KitsuraUsenetModule",
+      "com.maglev.engine.aria.KitsuraAriaModule",
+      "com.maglev.engine.media.KitsuraMediaModule"
+    ]
   }
 }
