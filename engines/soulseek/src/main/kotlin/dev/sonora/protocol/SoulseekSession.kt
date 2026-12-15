@@ -572,32 +572,30 @@ class SoulseekSession(
         activeTransfer = transfer
         var token: Long? = null
 
-        val negotiation = negotiateDownload(username, filename, expectedSize = size, transfer = transfer) { peer, accepted ->
-            token = accepted
-            pendingTransfers[accepted] = transfer
-            watchNegotiationConnection(peer, transfer)
-        }
-
-        if (negotiation !is DownloadRequest.Accepted) {
-            return if (transfer.isCancelled) {
-                DownloadOutcome.Failed("cancelled")
-            } else {
-                DownloadOutcome.Failed("the download request was not accepted")
+        try {
+            val negotiation = negotiateDownload(username, filename, expectedSize = size, transfer = transfer) { peer, accepted ->
+                token = accepted
+                pendingTransfers[accepted] = transfer
+                watchNegotiationConnection(peer, transfer)
             }
-        }
 
-        return try {
-            if (!transfer.completion.await(transferTimeoutMillis, TimeUnit.MILLISECONDS)) {
-                if (transfer.isCancelled) {
+            if (negotiation !is DownloadRequest.Accepted) {
+                return if (transfer.isCancelled) {
                     DownloadOutcome.Failed("cancelled")
                 } else {
-                    DownloadOutcome.Failed("the peer never opened a file connection")
+                    DownloadOutcome.Failed("the download request was not accepted")
                 }
+            }
+
+            return if (!transfer.completion.await(transferTimeoutMillis, TimeUnit.MILLISECONDS)) {
+                transfer.cancel()
+                DownloadOutcome.Failed("transfer timed out")
             } else {
                 transfer.outcome ?: DownloadOutcome.Failed("the transfer ended without a result")
             }
         } catch (_: InterruptedException) {
-            DownloadOutcome.Failed("interrupted")
+            transfer.cancel()
+            return DownloadOutcome.Failed("interrupted")
         } finally {
             token?.let { pendingTransfers.remove(it) }
             if (activeTransfer === transfer) {

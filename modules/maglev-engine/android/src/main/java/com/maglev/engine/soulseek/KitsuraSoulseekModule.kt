@@ -1,6 +1,10 @@
 package com.maglev.engine.soulseek
 
 import com.aetheraesthetics.kitsura.soulseek.SearchResults
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.Executors
+import dev.sonora.protocol.DownloadOutcome
 import dev.sonora.protocol.SoulseekSession
 import dev.sonora.protocol.server.LoginResponse
 import expo.modules.kotlin.modules.Module
@@ -11,11 +15,17 @@ class KitsuraSoulseekModule : Module() {
     private var session: SoulseekSession? = null
     private var token: Long? = null
     private var results = SearchResults()
+    private val worker = Executors.newSingleThreadExecutor()
+    private data class Transfer(val id: String, val file: File, val name: String, val size: Long,
+        var state: String = "downloading")
+    private var transfer: Transfer? = null
+    private var destroyed = false
     override fun definition() = ModuleDefinition {
         Name("KitsuraSoulseek")
         AsyncFunction("connect") { username: String, password: String ->
             synchronized(lock) {
                 require(username.isNotBlank() && password.isNotEmpty()) { "Network credentials required" }
+                check(transfer?.state != "downloading") { "Download in progress" }
                 disconnect()
                 val candidate = SoulseekSession(username, password, listenPort = 0, maxConcurrentPeers = 24)
                 try {
@@ -51,8 +61,43 @@ class KitsuraSoulseekModule : Module() {
         AsyncFunction("stopSearch") { id: String ->
             synchronized(lock) { if (id == token?.toString()) token?.let { session?.cancelSearch(it) }; true }
         }
-        AsyncFunction("disconnect") { synchronized(lock) { disconnect(); true } }
-        OnDestroy { synchronized(lock) { disconnect() } }
+        AsyncFunction("startDownload") { peer: String, path: String, bytes: Double ->
+            synchronized(lock) {
+                check(!destroyed && transfer?.state != "downloading") { "Download in progress or module closed" }
+                val current = checkNotNull(session) { "Not connected" }
+                require(bytes.isFinite() && bytes > 0 && bytes <= 9007199254740991.0 && bytes == bytes.toLong().toDouble())
+                val offer = results.snapshot().firstOrNull { it.peer == peer && it.path == path && it.bytes == bytes.toLong() }
+                    ?: error("Search result expired; search again")
+                val root = File(checkNotNull(appContext.reactContext).filesDir, "kitsura-soulseek")
+                check(root.isDirectory || root.mkdirs()) { "Cannot create download folder" }
+                check(root.usableSpace > offer.bytes) { "Not enough storage" }
+                val id = UUID.randomUUID().toString()
+                val dir = File(root, id)
+                check(dir.mkdir())
+                val name = offer.path.substringAfterLast('\\').substringAfterLast('/')
+                    .map { if (it.isLetterOrDigit() || it in " ._-()") it else '_' }.joinToString("")
+                    .trim(' ', '.').take(100).ifBlank { "download" }
+                val item = Transfer(id, File(dir, "payload.part"), name, offer.bytes)
+                transfer = item
+                worker.execute {
+                    val outcome = runCatching { current.download(offer.peer, offer.path, item.file, item.size) }.getOrNull()
+                    synchronized(lock) {
+                        item.state = if (!destroyed && outcome is DownloadOutcome.Completed && item.file.length() == item.size &&
+                            item.file.renameTo(File(dir, if (name == "payload.part") "download.part.file" else name))) "completed" else "failed"
+                    }
+                }
+                id
+            }
+        }
+        AsyncFunction("transferSnapshot") {
+            synchronized(lock) { transfer?.let { item -> mapOf(
+                "id" to item.id, "name" to item.name, "state" to item.state,
+                "bytes" to item.size.toDouble(), "received" to (if (item.state == "completed") item.size else item.file.length()).toDouble()) } }
+        }
+        AsyncFunction("disconnect") { synchronized(lock) {
+            check(transfer?.state != "downloading") { "Download in progress" }; disconnect(); true
+        } }
+        OnDestroy { synchronized(lock) { destroyed = true; session?.cancelActiveDownload(); disconnect(); worker.shutdownNow() } }
     }
     private fun disconnect() {
         session?.close()
