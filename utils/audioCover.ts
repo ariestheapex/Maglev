@@ -11,14 +11,27 @@ const COVER_WAIT_MS = 8000;
  */
 export async function fetchCover(thumbnail: string | null | undefined, id: string): Promise<File | null> {
   if (!thumbnail || !/^https:\/\//i.test(thumbnail)) return null;
-  const target = new File(Paths.cache, `cover-${id.replace(/[^A-Za-z0-9_-]/g, '')}.img`);
+  const target = new File(Paths.cache, `cover-${id.replace(/[^A-Za-z0-9_-]/g, '')}-${Date.now()}-${Math.random().toString(36).slice(2)}.img`);
   try {
-    await Promise.race([
-      File.downloadFileAsync(thumbnail, target, { idempotent: true }),
-      new Promise<void>((resolve) => setTimeout(resolve, COVER_WAIT_MS)),
-    ]);
+    const download = File.downloadFileAsync(thumbnail, target, { idempotent: true });
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const ready = await Promise.race([
+        download.then(() => true),
+        new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => resolve(false), COVER_WAIT_MS);
+        }),
+      ]);
+      if (!ready) {
+        void download.then(() => dropCover(target), () => dropCover(target));
+        return null;
+      }
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
   } catch {
-    // No picture: [coverPath] sees the missing file.
+    dropCover(target);
+    return null;
   }
   return target;
 }

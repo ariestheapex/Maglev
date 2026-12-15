@@ -100,12 +100,12 @@ export function buildVideoPlaylistInfo(raw: unknown): VideoPlaylistInfo {
     const eid = typeof e.id === 'string' || typeof e.id === 'number' ? String(e.id).trim() : '';
     const entryUrl = typeof e.url === 'string' ? e.url.trim() : '';
     if (!/^https?:\/\//i.test(entryUrl) || seenUrls.has(entryUrl)) continue;
-    seenUrls.add(entryUrl);
     const rawTitle = typeof e.title === 'string' ? e.title.trim() : '';
     const dur = typeof e.duration === 'number' && Number.isFinite(e.duration) && e.duration > 0 ? Math.round(e.duration) : null;
     // Private, removed and other unavailable entries are left out (Kotlin already drops them before counting a page).
     const availability = typeof e.availability === 'string' ? e.availability : '';
     if (UNAVAILABLE.has(availability) || UNAVAILABLE_TITLES.has(rawTitle)) continue;
+    seenUrls.add(entryUrl);
     entries.push({
       id: eid || `entry-${i}`,
       title: rawTitle || eid || `Video ${entries.length + 1}`,
