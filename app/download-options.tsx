@@ -636,7 +636,7 @@ function DownloadOptions({ url, holder, since }: { url: string; holder: string |
                 <RadioCard
                   key={`${r.lossless ? 'lossless' : 'kbps'}-${r.kbps ?? 'none'}`}
                   title={rungLabel(r, audioFormat, mp3Rate, durationSec)}
-                  description=""
+                  description={r.lossless ? 'Lossless source' : r.kbps ? `Source bitrate: ${r.kbps} kbps` : 'Source bitrate unknown'}
                   icon="file-audio"
                   selected={r === rung}
                   onPress={() => {
