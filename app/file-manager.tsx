@@ -1,9 +1,10 @@
 import React, { useRef, useState } from 'react';
-import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Directory, File } from 'expo-file-system';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { renamePlan } from '../utils/fileManager/renamePlan';
+import { assertVacant } from '../utils/fileManager/operations';
 
 type Entry = Directory | File;
 const text = { color: '#F0F8FF' };
@@ -18,6 +19,9 @@ export default function FileManager() {
   const [query,setQuery] = useState('');
   const [prefix,setPrefix] = useState('');
   const [error,setError] = useState('');
+  const [notice,setNotice] = useState('');
+  const [newName,setNewName] = useState('');
+  const [folderName,setFolderName] = useState('');
   const [busy,setBusy] = useState(false);
   const lock = useRef(false);
   const current = trail[trail.length-1];
@@ -25,7 +29,7 @@ export default function FileManager() {
     try {
       const list = next[next.length-1].list();
       list.sort((a,b)=>Number(b instanceof Directory)-Number(a instanceof Directory)||a.name.localeCompare(b.name));
-      setEntries(list);setTrail(next);setSelected([]);setQuery('');setError('');
+      setEntries(list);setTrail(next);setSelected([]);setQuery('');setError('');setNewName('');
     } catch {setError('Cannot read this folder. Choose it again or check access.');}
   }
   async function pick() {
@@ -35,22 +39,78 @@ export default function FileManager() {
     catch { /* User may cancel the system picker. */ }
     finally {lock.current=false;setBusy(false);}
   }
-  const chosen=entries.filter(e=>e instanceof File&&selected.includes(e.uri));
+  const chosen=entries.filter((e): e is File=>e instanceof File&&selected.includes(e.uri));
   const plan=renamePlan(chosen.map(e=>e.name),entries.map(e=>e.name),prefix);
+  type Operation = 'rename' | 'batch' | 'copy' | 'move' | 'delete' | 'folder';
+  function confirm(title: string, message: string, destructive: boolean): Promise<boolean> {
+    return new Promise(resolve => Alert.alert(title, message, [
+      {text:'Cancel',style:'cancel',onPress:()=>resolve(false)},
+      {text:'Continue',style:destructive?'destructive':'default',onPress:()=>resolve(true)},
+    ],{cancelable:true,onDismiss:()=>resolve(false)}));
+  }
+  async function run(op: Operation) {
+    if(lock.current || !current || (op!=='folder' && !chosen.length)) return;
+    lock.current=true;setBusy(true);setError('');setNotice('');
+    let done=0, attempted=false;
+    try {
+      const snapshot=chosen.map(f=>({uri:f.uri,name:f.name}));
+      let destination=current;
+      if(op==='copy'||op==='move') {
+        try { destination=await Directory.pickDirectoryAsync(); } catch { return; }
+        if(destination.uri===current.uri) throw new Error('Choose a different destination folder');
+      }
+      const targets=op==='batch'?plan.map(r=>r.to):op==='rename'?[newName]:op==='folder'?[folderName]:snapshot.map(f=>f.name);
+      if(op==='batch'&&plan.some(r=>r.problem)) throw new Error('Resolve all preview errors first');
+      if(op==='rename'&&snapshot.length!==1) throw new Error('Select exactly one file');
+      if(op!=='delete') assertVacant(destination.list().map(f=>f.name),targets);
+      const names=op==='folder'?folderName:snapshot.map(f=>f.name).join('\n');
+      const details=(op==='copy'||op==='move')?`Destination: ${destination.name}\n${names}`:op==='batch'?plan.map(r=>`${r.from} → ${r.to}`).join('\n'):op==='rename'?`${names} → ${newName}`:names;
+      if(!await confirm(op==='delete'?'Permanently delete files?':`Confirm ${op}`,details.slice(0,1800)+(details.length>1800?'\n…':''),op==='delete')) return;
+      if(op!=='delete') assertVacant(destination.list().map(f=>f.name),targets);
+      if(op==='folder') { attempted=true; current.createDirectory(folderName); done=1; }
+      else {
+        for(let i=0;i<snapshot.length;i++) {
+          const wanted=snapshot[i];
+          const file=current.list().find((f): f is File=>f instanceof File&&f.uri===wanted.uri&&f.name===wanted.name);
+          if(!file) throw new Error('Source changed: '+wanted.name);
+          if(op!=='delete') assertVacant(destination.list().map(f=>f.name),[targets[i]]);
+          attempted=true;
+          if(op==='delete') file.delete();
+          else if(op==='rename'||op==='batch') file.rename(targets[i]);
+          else if(op==='copy') await file.copy(destination,{overwrite:false});
+          else if(op==='move') await file.move(destination,{overwrite:false});
+          done++;
+        }
+      }
+      setNotice(`${done} operation(s) completed.`);setFolderName('');
+    } catch(e) {
+      setNotice(`${done} operation(s) completed before stopping.`);
+      setError(e instanceof Error?e.message:'Storage operation failed. Check permissions and available space.');
+    } finally {
+      if(attempted) {
+        try {const list=current.list();list.sort((a,b)=>Number(b instanceof Directory)-Number(a instanceof Directory)||a.name.localeCompare(b.name));setEntries(list);}
+        catch {setEntries([]);setError('Cannot refresh folder. Choose it again.');}
+        setSelected([]);setNewName('');
+      }
+      lock.current=false;setBusy(false);
+    }
+  }
   return <SafeAreaView style={{flex:1,backgroundColor:'#07121F'}} edges={['top','bottom','left','right']}>
     <Stack.Screen options={{title:'Files',headerShown:true}} />
     <FlatList data={entries.filter(e=>e.name.toLowerCase().includes(query.toLowerCase()))} keyExtractor={e=>e.uri} keyboardShouldPersistTaps="handled" contentContainerStyle={{padding:12,gap:8}} ListHeaderComponent={<View style={{gap:10,paddingBottom:12}}>
       <Text style={{...text,fontSize:22,fontWeight:'600'}}>Kitsura Files</Text>
-      <Text style={muted}>Browse folders you explicitly grant access to. Batch rename is preview-only in this build.</Text>
+      <Text style={muted}>Browse folders you explicitly grant access to. Only modify files that are not in active transfers. Deletion is permanent; batches stop on the first error.</Text>
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><Action label="Choose folder" disabled={busy} onPress={()=>void pick()}/><Action label="Up" disabled={busy||trail.length<2} onPress={()=>open(trail.slice(0,-1))}/><Action label="Refresh" disabled={busy||!current} onPress={()=>open(trail)}/></View>
       <Text style={text}>{trail.map(d=>d.name).join(' / ')||'No folder selected'}</Text>
-      {!!error&&<Text accessibilityRole="alert" style={{color:'#FF8080'}}>{error}</Text>}
-      {!!current&&<TextInput value={query} onChangeText={setQuery} placeholder="Filter by filename" placeholderTextColor="#83C8FF" style={{...text,padding:10,backgroundColor:'#101D2B'}}/>}
-      {chosen.length>0&&<View style={{gap:8,padding:10,backgroundColor:'#101D2B'}}><Text style={text}>Batch rename preview · {chosen.length} files</Text><TextInput value={prefix} onChangeText={setPrefix} placeholder="Prefix, e.g. Album-" placeholderTextColor="#83C8FF" style={{...text,borderWidth:1,borderColor:'#124B80',padding:10}}/><Action label="Clear selection" onPress={()=>setSelected([])}/>{plan.slice(0,100).map((r,i)=><Text key={i} style={r.problem?{color:'#FF8080'}:muted}>{r.from} → {r.to}{r.problem?' · '+r.problem:''}</Text>)}</View>}
+      {!!notice&&<Text style={muted}>{notice}</Text>}{!!error&&<Text accessibilityRole="alert" style={{color:'#FF8080'}}>{error}</Text>}
+      {!!current&&<View style={{gap:8}}><TextInput editable={!busy} value={folderName} onChangeText={setFolderName} placeholder="New folder name" placeholderTextColor="#83C8FF" style={{...text,padding:10,backgroundColor:'#101D2B'}}/><Action label="Create folder" disabled={busy||!folderName.trim()} onPress={()=>void run('folder')}/></View>}
+      {!!current&&<TextInput editable={!busy} value={query} onChangeText={setQuery} placeholder="Filter by filename" placeholderTextColor="#83C8FF" style={{...text,padding:10,backgroundColor:'#101D2B'}}/>}
+      {chosen.length>0&&<View style={{gap:8,padding:10,backgroundColor:'#101D2B'}}><Text style={text}>Batch rename preview · {chosen.length} files</Text><TextInput editable={!busy} value={prefix} onChangeText={setPrefix} placeholder="Prefix, e.g. Album-" placeholderTextColor="#83C8FF" style={{...text,borderWidth:1,borderColor:'#124B80',padding:10}}/>{chosen.length===1&&<><TextInput editable={!busy} value={newName} onChangeText={setNewName} placeholder="Full new filename (include extension)" placeholderTextColor="#83C8FF" style={{...text,padding:10,backgroundColor:'#07121F'}}/><Action label="Rename file" disabled={busy||!newName.trim()} onPress={()=>void run('rename')}/></>}
+      <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><Action label="Apply batch rename" disabled={busy||plan.some(r=>!!r.problem)} onPress={()=>void run('batch')}/><Action label="Copy to folder" disabled={busy} onPress={()=>void run('copy')}/><Action label="Move to folder" disabled={busy} onPress={()=>void run('move')}/><Action label="Delete files" disabled={busy} onPress={()=>void run('delete')}/></View><Action label="Clear selection" disabled={busy} onPress={()=>setSelected([])}/>{plan.slice(0,100).map((r,i)=><Text key={i} style={r.problem?{color:'#FF8080'}:muted}>{r.from} → {r.to}{r.problem?' · '+r.problem:''}</Text>)}</View>}
     </View>} ListEmptyComponent={<Text style={muted}>{current?'No matching files':'Select a folder to begin.'}</Text>} renderItem={({item})=>{
       const folder=item instanceof Directory;
       const checked=selected.includes(item.uri);
-      return <Pressable accessibilityRole="button" accessibilityState={{selected:checked,disabled:busy}} disabled={busy} onPress={()=>folder?open([...trail,item]):setSelected(old=>checked?old.filter(id=>id!==item.uri):old.length<100?[...old,item.uri]:old)} style={{padding:12,backgroundColor:'#101D2B',borderWidth:1,borderColor:checked?'#00D9FF':'#124B80',gap:4}}><Text style={text}>{folder?'Folder · ':checked?'✓ ':''}{item.name}</Text><Text style={muted}>{folder?'Open folder':'Select for batch preview'}</Text></Pressable>;
+      return <Pressable accessibilityRole="button" accessibilityState={{selected:checked,disabled:busy}} disabled={busy} onPress={()=>folder?open([...trail,item]):setSelected(old=>checked?old.filter(id=>id!==item.uri):old.length<100?[...old,item.uri]:old)} style={{padding:12,backgroundColor:'#101D2B',borderWidth:1,borderColor:checked?'#00D9FF':'#124B80',gap:4}}><Text style={text}>{folder?'Folder · ':checked?'✓ ':''}{item.name}</Text><Text style={muted}>{folder?'Open folder':'Select file for operations'}</Text></Pressable>;
     }}/>
   </SafeAreaView>;
 }
