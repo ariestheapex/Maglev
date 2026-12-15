@@ -18,6 +18,10 @@ export default function FileManager() {
   const [selected,setSelected] = useState<string[]>([]);
   const [query,setQuery] = useState('');
   const [prefix,setPrefix] = useState('');
+  const [suffix,setSuffix]=useState('');
+  const [find,setFind]=useState('');
+  const [replacement,setReplacement]=useState('');
+  const [numbering,setNumbering]=useState(false);
   const [error,setError] = useState('');
   const [notice,setNotice] = useState('');
   const [newName,setNewName] = useState('');
@@ -40,7 +44,7 @@ export default function FileManager() {
     finally {lock.current=false;setBusy(false);}
   }
   const chosen=entries.filter((e): e is File=>e instanceof File&&selected.includes(e.uri));
-  const plan=renamePlan(chosen.map(e=>e.name),entries.map(e=>e.name),prefix);
+  const plan=renamePlan(chosen.map(e=>e.name),entries.map(e=>e.name),prefix,{suffix,find,replacement,numbering});
   type Operation = 'rename' | 'batch' | 'copy' | 'move' | 'delete' | 'folder';
   function confirm(title: string, message: string, destructive: boolean): Promise<boolean> {
     return new Promise(resolve => Alert.alert(title, message, [
@@ -105,7 +109,10 @@ export default function FileManager() {
       {!!notice&&<Text style={muted}>{notice}</Text>}{!!error&&<Text accessibilityRole="alert" style={{color:'#FF8080'}}>{error}</Text>}
       {!!current&&<View style={{gap:8}}><TextInput editable={!busy} value={folderName} onChangeText={setFolderName} placeholder="New folder name" placeholderTextColor="#83C8FF" style={{...text,padding:10,backgroundColor:'#101D2B'}}/><Action label="Create folder" disabled={busy||!folderName.trim()} onPress={()=>void run('folder')}/></View>}
       {!!current&&<TextInput editable={!busy} value={query} onChangeText={setQuery} placeholder="Filter by filename" placeholderTextColor="#83C8FF" style={{...text,padding:10,backgroundColor:'#101D2B'}}/>}
-      {chosen.length>0&&<View style={{gap:8,padding:10,backgroundColor:'#101D2B'}}><Text style={text}>Batch rename preview · {chosen.length} files</Text><TextInput editable={!busy} value={prefix} onChangeText={setPrefix} placeholder="Prefix, e.g. Album-" placeholderTextColor="#83C8FF" style={{...text,borderWidth:1,borderColor:'#124B80',padding:10}}/>{chosen.length===1&&<><TextInput editable={!busy} value={newName} onChangeText={setNewName} placeholder="Full new filename (include extension)" placeholderTextColor="#83C8FF" style={{...text,padding:10,backgroundColor:'#07121F'}}/><Action label="Rename file" disabled={busy||!newName.trim()} onPress={()=>void run('rename')}/></>}
+      {chosen.length>0&&<View style={{gap:8,padding:10,backgroundColor:'#101D2B'}}><Text style={text}>Batch rename preview · {chosen.length} files</Text><TextInput editable={!busy} value={prefix} onChangeText={setPrefix} placeholder="Prefix, e.g. Album-" placeholderTextColor="#83C8FF" style={{...text,borderWidth:1,borderColor:'#124B80',padding:10}}/>
+      {([['Suffix',suffix,setSuffix],['Find text',find,setFind],['Replace with',replacement,setReplacement]] as const).map(([label,value,change])=><TextInput key={label} editable={!busy} value={value} onChangeText={change} placeholder={label} placeholderTextColor="#83C8FF" style={{...text,padding:10,borderWidth:1,borderColor:'#124B80'}}/>)}
+      <Action label={numbering?'Numbering: On':'Numbering: Off'} disabled={busy} onPress={()=>setNumbering(v=>!v)}/>
+      {chosen.length===1&&<><TextInput editable={!busy} value={newName} onChangeText={setNewName} placeholder="Full new filename (include extension)" placeholderTextColor="#83C8FF" style={{...text,padding:10,backgroundColor:'#07121F'}}/><Action label="Rename file" disabled={busy||!newName.trim()} onPress={()=>void run('rename')}/></>}
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><Action label="Apply batch rename" disabled={busy||plan.some(r=>!!r.problem)} onPress={()=>void run('batch')}/><Action label="Copy to folder" disabled={busy} onPress={()=>void run('copy')}/><Action label="Move to folder" disabled={busy} onPress={()=>void run('move')}/><Action label="Delete files" disabled={busy} onPress={()=>void run('delete')}/></View><Action label="Clear selection" disabled={busy} onPress={()=>setSelected([])}/>{plan.slice(0,100).map((r,i)=><Text key={i} style={r.problem?{color:'#FF8080'}:muted}>{r.from} → {r.to}{r.problem?' · '+r.problem:''}</Text>)}</View>}
     </View>} ListEmptyComponent={<Text style={muted}>{current?'No matching files':'Select a folder to begin.'}</Text>} renderItem={({item})=>{
       const folder=item instanceof Directory;
