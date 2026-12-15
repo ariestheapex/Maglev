@@ -1,5 +1,5 @@
 import { extractBlocks, tagText, tagAttr, torznabAttrs, toInt } from './text';
-export type UsenetRow = { id: string; title: string; bytes?: number; quality: string; published?: string };
+export type UsenetRow = { id: string; title: string; bytes?: number; quality: string; published?: string; nzbLink?: string };
 export type Indexer = { endpoint: string; apiKey: string };
 export function normalizeIndexer(endpoint: string): string {
  const url = new URL(endpoint.trim());
@@ -22,7 +22,7 @@ export function parseNewznab(xml: string): UsenetRow[] {
   const bytes = size !== undefined && size>=0 && Number.isSafeInteger(size) ? size : undefined;
   const id = JSON.stringify([title.trim().toLowerCase(),bytes??null]);
   const quality = /\b(2160p|1080p|720p|480p|4K|FLAC|ALAC|MP3|AAC|WAV)\b/i.exec(title)?.[0].toUpperCase() ?? 'Unknown';
-  if (!rows.has(id)) rows.set(id,{id,title,bytes,quality,published:tagText(item,'pubDate')});
+  if (!rows.has(id)) rows.set(id,{id,title,bytes,quality,published:tagText(item,'pubDate'),nzbLink:tagAttr(item,'enclosure','url') ?? tagText(item,'link')});
   if (rows.size>=100) break;
  }
  return [...rows.values()];
