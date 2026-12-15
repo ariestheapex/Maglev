@@ -583,12 +583,17 @@ class SoulseekSession(
         filename: String,
         destination: File,
         size: Long,
+        cancellationRequested: () -> Boolean = { false },
     ): DownloadOutcome {
         val transfer = PendingTransfer(destination, size)
         activeTransfer = transfer
         var token: Long? = null
 
         try {
+            if (cancellationRequested()) {
+                transfer.cancel()
+                return DownloadOutcome.Failed("cancelled")
+            }
             val negotiation = negotiateDownload(username, filename, expectedSize = size, transfer = transfer) { peer, accepted ->
                 token = accepted
                 pendingTransfers[accepted] = transfer
@@ -799,8 +804,12 @@ class SoulseekSession(
             onTrace("receiving ${pending.size} bytes from ${session.username}")
             FileTransfer.requestFrom(session.outputStream(), offset = 0)
 
-            pending.destination.parentFile?.mkdirs()
-            val written = pending.destination.outputStream().use { destination ->
+            val output = synchronized(pending) {
+                if (pending.isCancelled) return
+                pending.destination.parentFile?.mkdirs()
+                pending.destination.outputStream()
+            }
+            val written = output.use { destination ->
                 FileTransfer.copyBytes(session.inputStream(), destination, pending.size)
             }
 
@@ -1167,6 +1176,7 @@ private class PendingTransfer(val destination: File, val size: Long) {
 
     val isClaimed: Boolean get() = claimed.get()
 
+    @Synchronized
     fun cancel() {
         isCancelled = true
         outcome = DownloadOutcome.Failed("cancelled")

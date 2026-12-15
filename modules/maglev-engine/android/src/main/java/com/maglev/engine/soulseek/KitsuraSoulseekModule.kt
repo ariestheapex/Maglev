@@ -2,6 +2,11 @@ package com.maglev.engine.soulseek
 
 import com.aetheraesthetics.kitsura.soulseek.SearchResults
 import org.json.JSONArray
+import android.content.ContentValues
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.webkit.MimeTypeMap
 import java.io.File
 import com.aetheraesthetics.kitsura.soulseek.SoulseekResult
 import java.util.UUID
@@ -21,7 +26,7 @@ class KitsuraSoulseekModule : Module() {
     private var browsing = false
     private val worker = Executors.newSingleThreadExecutor()
     private data class Transfer(val id: String, val file: File, val name: String, val size: Long,
-        var state: String = "queued")
+        var state: String = "queued", var exported: Boolean = false, var exporting: Boolean = false)
     private var transfer: Transfer? = null
     private var batch = emptyList<Transfer>()
     private var batchRunning = false
@@ -104,8 +109,22 @@ class KitsuraSoulseekModule : Module() {
         }
         AsyncFunction("queueSnapshot") {
             synchronized(lock) { batch.map { item -> mapOf(
-                "id" to item.id, "name" to item.name, "state" to item.state,
+                "id" to item.id, "name" to item.name, "state" to item.state, "exported" to item.exported, "exporting" to item.exporting,
                 "bytes" to item.size.toDouble(), "received" to (if (item.state == "completed") item.size else item.file.length()).toDouble()) } }
+        }
+        AsyncFunction("cancelActive") { id: String ->
+            synchronized(lock) {
+                val item = transfer
+                if (item == null || item.id != id || item.state != "downloading") false
+                else {
+                    item.state = "cancelling"
+                    session?.cancelActiveDownload()
+                    true
+                }
+            }
+        }
+        AsyncFunction("exportDownload") { id: String ->
+            exportDownload(id)
         }
         AsyncFunction("cancelWaiting") {
             synchronized(lock) {
@@ -115,7 +134,7 @@ class KitsuraSoulseekModule : Module() {
         }
         AsyncFunction("transferSnapshot") {
             synchronized(lock) { transfer?.let { item -> mapOf(
-                "id" to item.id, "name" to item.name, "state" to item.state,
+                "id" to item.id, "name" to item.name, "state" to item.state, "exported" to item.exported, "exporting" to item.exporting,
                 "bytes" to item.size.toDouble(), "received" to (if (item.state == "completed") item.size else item.file.length()).toDouble()) } }
         }
         AsyncFunction("disconnect") { synchronized(lock) {
@@ -173,22 +192,66 @@ class KitsuraSoulseekModule : Module() {
                     val dir = checkNotNull(item.file.parentFile)
                     val outcome = runCatching {
                         check(root.usableSpace > item.size && dir.mkdir())
-                        current.download(offer.peer, offer.path, item.file, item.size)
+                        current.download(offer.peer, offer.path, item.file, item.size) {
+                            synchronized(lock) { destroyed || item.state == "cancelling" }
+                        }
                     }.getOrNull()
                     synchronized(lock) {
-                        item.state = if (!destroyed && outcome is DownloadOutcome.Completed && item.file.length() == item.size &&
+                        item.state = if (item.state == "cancelling") "cancelled" else if (!destroyed && outcome is DownloadOutcome.Completed && item.file.length() == item.size &&
                             item.file.renameTo(File(dir, if (item.name == "payload.part") "download.part.file" else item.name))) "completed" else "failed"
-                        if (item.state == "failed") { item.file.delete(); dir.delete() }
+                        if (item.state == "failed" || item.state == "cancelled") { item.file.delete(); dir.delete() }
                     }
                 }
             } finally {
                 synchronized(lock) {
-                    items.filter { it.state == "queued" || it.state == "downloading" }.forEach { it.state = "failed" }
+                    items.filter { it.state == "queued" || it.state == "downloading" || it.state == "cancelling" }.forEach { it.state = "failed" }
                     batchRunning = false
                 }
             }
         }
         return items.first().id
+    }
+    // Explicit export of a completed item from the current batch; keep the original.
+    private fun exportDownload(id: String): Boolean {
+        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) { "Public export requires Android 10 or later" }
+        val context = checkNotNull(appContext.reactContext)
+        val item = synchronized(lock) {
+            val found = batch.firstOrNull { it.id == id } ?: error("Download is no longer in this queue")
+            check(found.state == "completed" && !found.exported && !found.exporting)
+            found.exporting = true
+            found
+        }
+        try {
+            val name = if (item.name == "payload.part") "download.part.file" else item.name
+            val source = File(checkNotNull(item.file.parentFile), name)
+            check(source.isFile && source.length() == item.size) { "Completed file unavailable" }
+            val resolver = context.contentResolver
+            val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(source.extension.lowercase())
+                ?: "application/octet-stream"
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mime)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/Kitsura")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: error("Unable to create public download")
+            try {
+                val written = source.inputStream().use { input ->
+                    checkNotNull(resolver.openOutputStream(uri, "w")).use { output -> input.copyTo(output) }
+                }
+                check(written == item.size) { "Incomplete export" }
+                val published = ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                check(resolver.update(uri, published, null, null) == 1) { "Unable to publish download" }
+                synchronized(lock) { item.exported = true }
+                return true
+            } catch (e: Exception) {
+                runCatching { resolver.delete(uri, null, null) }
+                throw e
+            }
+        } finally {
+            synchronized(lock) { item.exporting = false }
+        }
     }
     private fun disconnect() {
         session?.close()
