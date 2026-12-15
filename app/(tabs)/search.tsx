@@ -46,6 +46,7 @@ import { useAddedTray } from '../../components/search/AddedTray';
 import { useSubtitleAvailability } from '../../components/subtitles/useSubtitleEntry';
 import { bannerPlan, buildAsk } from '../../utils/addedTray';
 import { isVideoResult } from '../../utils/mediaKind';
+import { NETWORKS, existingCounts, existingNetwork, leadingNetwork, type Network, type NetworkSelection } from '../../utils/search/networkRouting';
 
 const DEBOUNCE_MS = 400;
 const MIN_QUERY = 2;
@@ -82,6 +83,10 @@ export default function SearchScreen() {
   const [prefs, updatePrefs] = useSearchPrefs();
 
   const [query, setQuery] = useState('');
+  const [networkChoice, setNetworkChoice] = useState<NetworkSelection>('auto');
+  const [autoNetwork, setAutoNetwork] = useState<Network | undefined>(undefined);
+  const networkLocked = useRef(false);
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
   // An optional `q` route param (from assistant links) prefills the query once, then is cleared.
   // The search effect below runs on the trimmed query, so setting it starts the search.
   // `c` (a category) comes with it from a Watch notification.
@@ -205,6 +210,8 @@ export default function SearchScreen() {
     const mine = reqId.current;
     shownKeys.current = [];
     highWater.current = viewportH.current || Dimensions.get('window').height;
+    networkLocked.current = false;
+    setAutoNetwork(undefined);
     setUpdate(null);
     setFailed(false);
     setStopped(false);
@@ -491,16 +498,30 @@ export default function SearchScreen() {
 
   // Rows the user has had on screen keep their slots while later sources answer; new rows are ranked
   // below them. A new sort, source filter or search ranks everything again (and the list starts at the top).
-  const rankKey = `${prefs.sort}|${sourceFilter ?? ''}|${rankTick}|${hideNoShare}|${sizeFilter.minBytes ?? ''}-${sizeFilter.maxBytes ?? ''}`;
+  const networkCounts = useMemo(() => existingCounts((update?.results ?? []).filter((r) => passesResultFilter(r, { hideDead: hideNoShare, ...sizeFilter }))), [update, hideNoShare, sizeFilter]);
+  const activeNetwork = networkChoice === 'auto' ? autoNetwork : networkChoice;
+  const networkUnavailable = activeNetwork === 'soulseek' || activeNetwork === 'usenet';
+  useEffect(() => {
+    if (networkChoice !== 'auto' || !update?.done || networkLocked.current) return;
+    networkLocked.current = true;
+    setAutoNetwork(leadingNetwork(networkCounts));
+  }, [networkChoice, update, networkCounts]);
+  const chooseNetwork = (choice: NetworkSelection) => {
+    networkLocked.current = choice !== 'auto';
+    setNetworkChoice(choice);
+    if (choice === 'auto') setAutoNetwork(undefined);
+  };
+  const networkLabels: Record<NetworkSelection, string> = { auto: 'Auto', torrents: 'Torrents', soulseek: 'Soulseek', usenet: 'Usenet', web: 'Web' };
+  const rankKey = `${activeNetwork ?? 'all'}|${prefs.sort}|${sourceFilter ?? ''}|${rankTick}|${hideNoShare}|${sizeFilter.minBytes ?? ''}-${sizeFilter.maxBytes ?? ''}`;
   const lastRankKey = useRef(rankKey);
   const shown = useMemo(() => {
-    const base = update?.results ?? [];
+    const base = (update?.results ?? []).filter((r) => !activeNetwork || existingNetwork(r) === activeNetwork);
     const bySource = sourceFilter ? base.filter((r) => r.sources.includes(sourceFilter)) : base;
     const filtered = bySource.filter((r) => passesResultFilter(r, { hideDead: hideNoShare, ...sizeFilter }));
     const ranked = sortResults(filtered, prefs.sort, trimmed);
     if (lastRankKey.current !== rankKey) return ranked;
     return stableOrder(shownKeys.current, ranked, seenRowCount(highWater.current), keyOfResult);
-  }, [update, sourceFilter, prefs.sort, trimmed, rankKey, hideNoShare, sizeFilter]);
+  }, [update, sourceFilter, prefs.sort, trimmed, rankKey, hideNoShare, sizeFilter, activeNetwork]);
   useEffect(() => {
     if (lastRankKey.current !== rankKey) {
       lastRankKey.current = rankKey;
@@ -687,7 +708,7 @@ export default function SearchScreen() {
           />
           <View style={styles.disclaimerRow}>
             <PixelIcon name="shield" size={16} color={colors.textMuted} />
-            <Text style={styles.disclaimer}>Maglev doesn't host or index anything. You're responsible for what you download.</Text>
+            <Text style={styles.disclaimer}>Kitsura doesn't host or index anything. You're responsible for what you download.</Text>
           </View>
         </ScrollView>
       );
@@ -730,7 +751,7 @@ export default function SearchScreen() {
         />
       );
     const list = (
-      <View style={styles.listWrap} onLayout={onListLayout}>
+      <View style={styles.listWrap} onLayout={onListLayout} onTouchStart={() => { networkLocked.current = true; }}>
         <FlashList
           key={rankKey}
           data={listData}
@@ -827,7 +848,7 @@ export default function SearchScreen() {
 
   return (
     <Screen
-      title="Search"
+      title="Discover"
       actions={
         <>
           {/* Labelled, not icon-only: people could not tell the globe opened the browser. Hidden when the Browser tab is on. */}
@@ -867,7 +888,7 @@ export default function SearchScreen() {
           autoCapitalize="none"
           autoCorrect={false}
           returnKeyType="search"
-          accessibilityLabel="Search torrents"
+          accessibilityLabel="Search files"
           ref={inputRef}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
@@ -911,6 +932,33 @@ export default function SearchScreen() {
           </ScrollView>
         </Reveal>
       </View>
+      <View style={{ paddingHorizontal: spacing.md, paddingBottom: spacing.sm }}>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Search platform" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs }}>
+          {(['auto', ...NETWORKS] as NetworkSelection[]).map((n) => (
+            <Chip key={n} role="radio" selected={networkChoice === n}
+              label={`${networkLabels[n]}${n !== 'auto' && networkCounts[n] !== undefined ? ` (${networkCounts[n]})` : ''}`}
+              onPress={() => chooseNetwork(n)} />
+          ))}
+        </View>
+        <View onTouchStart={(e) => { swipeStart.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY }; }}
+          onTouchEnd={(e) => {
+            const start = swipeStart.current;
+            swipeStart.current = null;
+            if (!start) return;
+            const dx = e.nativeEvent.pageX - start.x;
+            const dy = e.nativeEvent.pageY - start.y;
+            if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+            const index = NETWORKS.indexOf(activeNetwork ?? 'torrents');
+            const next = Math.max(0, Math.min(NETWORKS.length - 1, index + (dx < 0 ? 1 : -1)));
+            chooseNetwork(NETWORKS[next]);
+          }} onTouchCancel={() => { swipeStart.current = null; }}
+          style={{ minHeight: touch.min, justifyContent: 'center' }}>
+          <Text style={{ color: colors.textMuted }}>
+            {networkChoice === 'auto' && autoNetwork ? `Auto selected ${networkLabels[autoNetwork]} · ` : ''}Swipe here to change platform
+          </Text>
+        </View>
+        <Text style={{ color: colors.textMuted }}>Existing enabled sources are searched together. Tabs filter their results; other networks require integration.</Text>
+      </View>
       <View accessibilityRole="radiogroup" accessibilityLabel="Category">
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.catScroll} contentContainerStyle={styles.chips}>
         {categories.map((c) => (
@@ -923,7 +971,9 @@ export default function SearchScreen() {
           <NoticeBanner notice={notice} onDismiss={dismiss} />
         </View>
       ) : null}
-      <View style={styles.body}>{body}</View>
+      <View style={styles.body}>{networkUnavailable ? (
+        <EmptyBlock icon="search" title={`${networkLabels[activeNetwork as Network]} is not connected`} body="This network engine is not integrated in this development checkpoint. No results are fabricated." />
+      ) : body}</View>
       {solvingProvider?.cloudflare ? (
         <CloudflareSolverSheet
           visible
