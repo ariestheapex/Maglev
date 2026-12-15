@@ -7,6 +7,7 @@ import { requireOptionalNativeModule } from 'expo-modules-core';
 
 const media = requireOptionalNativeModule<{
   inspect(uri:string):Promise<Record<string,string|null>>;
+  readArtwork(uri:string):Promise<string|null>;
   editMp3Copy(uri:string,tags:Record<string,string>):Promise<string>;
 }>('KitsuraMedia');
 
@@ -85,6 +86,9 @@ export default function FileManager() {
       const data=await media.inspect(uri);
       const values:Record<string,string>={};
       for(const key of tagFields)values[key]=data[key]??'';
+      try {
+        values.originalArtwork=(await media.readArtwork(uri))??'';
+      } catch {}
       setTags(values);setEditing(uri);
     } catch {Alert.alert('Unable to read MP3 tags');}
     finally {lock.current=false;setBusy(false);}
@@ -258,6 +262,12 @@ export default function FileManager() {
             resizeMode="contain"
             accessibilityLabel="Selected album artwork"
             style={{width:160,height:160,alignSelf:'center',borderRadius:8,backgroundColor:'#07121F'}}/>
+        }
+        {(!tags.artworkAction||tags.artworkAction==='keep')&&!!tags.originalArtwork&&
+          <Image source={{uri:tags.originalArtwork}}
+            resizeMode="contain"
+            accessibilityLabel="Original album artwork"
+            style={{width:160,height:160,alignSelf:'center'}}/>
         }
         <Action label="Choose artwork" disabled={busy} onPress={()=>void pickArtwork()}/>
         <Action label="Remove artwork" disabled={busy} onPress={()=>setTags(old=>({...old,artworkAction:'remove'}))}/>

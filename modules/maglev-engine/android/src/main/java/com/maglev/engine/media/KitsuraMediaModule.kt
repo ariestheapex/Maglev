@@ -70,6 +70,31 @@ class KitsuraMediaModule : Module() {
                 input.delete()
             }
         }
+        AsyncFunction("readArtwork") { uri: String ->
+            val context = appContext.reactContext
+                ?: error("Context unavailable")
+            val source = Uri.parse(uri)
+            require(source.scheme == "content" || source.scheme == "file")
+            val reader = MediaMetadataRetriever()
+            try {
+                reader.setDataSource(context, source)
+                val bytes = reader.embeddedPicture
+                if (bytes == null || bytes.size > 1024 * 1024) null
+                else {
+                    val opts = android.graphics.BitmapFactory.Options()
+                    opts.inJustDecodeBounds = true
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                    val mime = opts.outMimeType
+                    if ((mime == "image/jpeg" || mime == "image/png") &&
+                        opts.outWidth in 1..4096 && opts.outHeight in 1..4096)
+                        "data:" + mime + ";base64," +
+                            android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                    else null
+                }
+            } finally {
+                reader.release()
+            }
+        }
         AsyncFunction("inspect") { uri: String ->
             val context = appContext.reactContext
                 ?: error("Context unavailable")
