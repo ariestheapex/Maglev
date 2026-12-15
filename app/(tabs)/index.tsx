@@ -4,6 +4,7 @@ import { FlashList } from '@shopify/flash-list';
 import { useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HeaderBar } from '../../components/HeaderBar';
+import { ExternalTransfers } from '../../components/transfers/ExternalTransfers';
 import { FilterPills } from '../../components/FilterPills';
 import { CARD_GAP, TransferCard } from '../../components/TransferCard';
 import { DownloadCard } from '../../components/transfers/DownloadCard';
@@ -115,6 +116,7 @@ export default function TransfersScreen() {
     getFreeSpace,
   } = useEngineActions();
   const focused = useIsFocused();
+  const [externalOpen, setExternalOpen] = useState(false);
   const downloadActions = useDownloadActions();
   const subtitleAvail = useSubtitleAvailability();
   const subtitleVersion = useSubtitleStateVersion();
@@ -521,6 +523,13 @@ export default function TransfersScreen() {
   const filterLabel = FILTERS.find((f) => f.id === filter)?.label ?? '';
   const emptyFilter = query.trim() ? empty.transfers.noMatch : empty.transfers.noneInFilter(filterLabel);
 
+  if (externalOpen) return (
+    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+      <Button label="Torrents and website downloads" variant="secondary" onPress={() => setExternalOpen(false)} />
+      <ExternalTransfers focused={focused} />
+    </View>
+  );
+
   return (
     <BlockContextProvider value={blockCtx}>
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -568,6 +577,7 @@ export default function TransfersScreen() {
         </View>
       ) : null}
 
+      {!selectionMode ? <Button label="Soulseek · Usenet · aria2 transfers" variant="secondary" onPress={() => setExternalOpen(true)} /> : null}
       <VideoWorkBanners />
 
       {!nothingHere ? (
