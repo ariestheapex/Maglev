@@ -21,7 +21,7 @@ type StepId = 'welcome' | 'notifications' | 'folder' | 'background' | 'mobileDat
 const API_LEVEL = typeof Platform.Version === 'number' ? Platform.Version : parseInt(String(Platform.Version), 10) || 0;
 const NEEDS_NOTIFICATION_STEP = Platform.OS !== 'android' || API_LEVEL >= 33;
 const NEEDS_LEGACY_STORAGE = Platform.OS === 'android' && API_LEVEL <= 28;
-const DEFAULT_FOLDER_LABEL = 'Download/Maglev';
+const DEFAULT_FOLDER_LABEL = 'Download/Kitsura';
 
 const STEPS: StepId[] = NEEDS_NOTIFICATION_STEP
   ? ['welcome', 'notifications', 'folder', 'background', 'mobileData']

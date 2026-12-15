@@ -133,18 +133,18 @@ interface Palette {
 
 export const palettes: Record<ThemeMode, Palette> = {
   oled: {
-    bg: '#05070A', surface: '#0D1117', surfaceRaised: '#161B22',
-    border: '#1F2937', borderStrong: '#6B7280', outline: 'rgba(255, 255, 255, 0.1)',
-    text: '#F3F4F6', textMuted: '#9CA3AF', textFaint: '#7D8590',
-    download: '#00E5FF', upload: '#CCFF00', paused: '#8B949E',
-    success: '#3DDC84', warning: '#FFB020', danger: '#FF4D79', onDanger: '#05070A',
+    bg: '#07121F', surface: '#101D2B', surfaceRaised: '#152A3D',
+    border: '#124B80', borderStrong: '#6395BD', outline: 'rgba(255, 255, 255, 0.1)',
+    text: '#F0F8FF', textMuted: '#83C8FF', textFaint: '#7D8590',
+    download: '#00D9FF', upload: '#83C8FF', paused: '#8B949E',
+    success: '#3DDC84', warning: '#FFB020', danger: '#FF4D79', onDanger: '#07121F',
     overlay: 'rgba(0, 0, 0, 0.85)', dark: true,
   },
   dim: {
     bg: '#111317', surface: '#181B21', surfaceRaised: '#1F232A',
     border: '#2A2F38', borderStrong: '#6B7380', outline: 'rgba(255, 255, 255, 0.1)',
     text: '#ECEEF1', textMuted: '#A3AAB5', textFaint: '#7F8793',
-    download: '#00E5FF', upload: '#CCFF00', paused: '#9AA2AD',
+    download: '#00D9FF', upload: '#83C8FF', paused: '#9AA2AD',
     success: '#3DDC84', warning: '#FFB020', danger: '#FF4D79', onDanger: '#111317',
     overlay: 'rgba(8, 9, 11, 0.85)', dark: true,
   },
@@ -160,7 +160,7 @@ export const palettes: Record<ThemeMode, Palette> = {
 
 /**
  * Bright brand accent (dark modes) and its AA-safe darker variant (light mode).
- * Rules every entry meets (scripts/test-accents.js enforces them): dark onAccent (#05070A) on `bright` >= 4.5,
+ * Rules every entry meets (scripts/test-accents.js enforces them): dark onAccent (#07121F) on `bright` >= 4.5,
  * `bright` on the dark pages and cards >= 4.5, white onAccent on `deep` >= 4.5, `deepText` on the light page
  * and cards >= 4.5, and a hue at least 20 degrees from danger (345) so no accent reads as an error.
  * Pink sits at hue ~320 (magenta-pink) for that reason; blue is 222-224, well away from the downloading cyan.
@@ -168,8 +168,8 @@ export const palettes: Record<ThemeMode, Palette> = {
  * saturated fills; pink and cyan follow. Mint and amber are the quietest on paper (5.3 and 5.1 on the page).
  */
 export const accents: Record<AccentName, { bright: string; deep: string; deepText: string }> = {
-  lime: { bright: '#CCFF00', deep: '#4D7C0F', deepText: '#3F6212' },
-  cyan: { bright: '#00E5FF', deep: '#00697A', deepText: '#00697A' },
+  lime: { bright: '#83C8FF', deep: '#4D7C0F', deepText: '#3F6212' },
+  cyan: { bright: '#00D9FF', deep: '#00697A', deepText: '#00697A' },
   pink: { bright: '#F864C8', deep: '#A8137F', deepText: '#A8137F' },
   orange: { bright: '#FF9F1C', deep: '#9A4F00', deepText: '#9A4F00' },
   violet: { bright: '#A78BFA', deep: '#6D28D9', deepText: '#6D28D9' },
@@ -179,7 +179,7 @@ export const accents: Record<AccentName, { bright: string; deep: string; deepTex
 };
 
 export const DEFAULT_MODE: ThemeMode = 'oled';
-export const DEFAULT_ACCENT: AccentName = 'lime';
+export const DEFAULT_ACCENT: AccentName = 'cyan';
 
 export function isDarkMode(mode: ThemeMode): boolean {
   return palettes[mode].dark;
@@ -201,7 +201,7 @@ export function buildColors(mode: ThemeMode, accent: AccentName, pureBlack = fal
     textMuted: p.textMuted,
     textFaint: p.textFaint,
     accent: accentFill,
-    onAccent: dark ? '#05070A' : '#FFFFFF',
+    onAccent: dark ? '#07121F' : '#FFFFFF',
     accentText: dark ? a.bright : a.deepText,
     // Cyan accent would make "downloading" indistinguishable from active/primary state.
     download: accent === 'cyan' ? (dark ? '#5AA9FF' : '#1F5FBF') : p.download,
@@ -212,7 +212,7 @@ export function buildColors(mode: ThemeMode, accent: AccentName, pureBlack = fal
     danger: p.danger,
     onDanger: p.onDanger,
     overlay: p.overlay,
-    focus: dark ? '#00E5FF' : '#00697A',
+    focus: dark ? '#00D9FF' : '#00697A',
     // "First" chip and selected option card. Light mode uses a lime highlighter for lime only.
     firstBg: dark || accent !== 'lime' ? alpha(accentFill, 0.1) : '#D9F99D',
     firstFg: dark || accent !== 'lime' ? (dark ? a.bright : a.deepText) : '#1A2E05',
@@ -224,7 +224,7 @@ export function buildColors(mode: ThemeMode, accent: AccentName, pureBlack = fal
 
 export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 20, xxl: 24, xxxl: 32, huge: 40 } as const;
 
-export const radius = { sm: 6, md: 10, lg: 14, xl: 20, pill: 999 } as const;
+export const radius = { sm: 4, md: 6, lg: 8, xl: 12, pill: 999 } as const;
 
 /** Minimum interactive target, in dp. */
 export const touch = { min: 44 } as const;

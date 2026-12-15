@@ -395,7 +395,7 @@ jobs:
           AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)
           TEST_CERT=$(keytool -exportcert -keystore "$MAGLEV_KEYSTORE_PATH" -storepass "$MAGLEV_KEYSTORE_PASSWORD" -alias "$MAGLEV_KEY_ALIAS" | sha256sum | cut -d' ' -f1)
           WANT_PKG=com.maglev
-          [ "$MAGLEV_APP_VARIANT" = pr ] && WANT_PKG=com.maglev.pr
+          [ "$MAGLEV_APP_VARIANT" = pr ] && WANT_PKG=com.aetheraesthetics.kitsura.pr
           for apk in android/app/build/outputs/apk/release/*.apk; do
             CERTS=$("$APKSIGNER" verify --print-certs "$apk") || { echo "::error::apksigner rejected $apk"; exit 1; }
             GOT=$(echo "$CERTS" | sed -n 's/^.*certificate SHA-256 digest: //p' | sort -u | paste -sd' ' -)

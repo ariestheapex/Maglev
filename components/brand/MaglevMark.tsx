@@ -1,3 +1,4 @@
+import { Image as KitsuraImage } from 'react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Pressable, StyleSheet, View, useWindowDimensions, type HostInstance } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
@@ -87,7 +88,7 @@ type Shot = { from: number; dx: number[] };
  * arrival). One clock drives every layer of whichever is playing; sprites are native Views moved by
  * the native driver, so nothing re-renders React per frame.
  */
-export function MaglevMark({ height = 96, cruising = false, tappable = false, arrive = false }: MaglevMarkProps) {
+export function LegacyMaglevMark({ height = 96, cruising = false, tappable = false, arrive = false }: MaglevMarkProps) {
   const reduce = useReduceMotion();
   const ink = useMarkInk();
   const { width: screenWidth } = useWindowDimensions();
@@ -269,5 +270,18 @@ export function MaglevMark({ height = 96, cruising = false, tappable = false, ar
     <View ref={root} style={box} onLayout={onLayout} collapsable={false} {...a11y}>
       {art}
     </View>
+  );
+}
+
+export function MaglevMark({
+  height = 96
+}: MaglevMarkProps) {
+  return (
+    <KitsuraImage
+      source={require('../../assets/kitsura-icon.png')}
+      style={{ width: height, height: height }}
+      resizeMode="contain"
+      accessibilityLabel="Kitsura"
+    />
   );
 }
