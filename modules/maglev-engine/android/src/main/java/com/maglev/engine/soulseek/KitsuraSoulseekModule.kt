@@ -17,6 +17,8 @@ class KitsuraSoulseekModule : Module() {
     private var session: SoulseekSession? = null
     private var token: Long? = null
     private var results = SearchResults()
+    private var browsed = SearchResults(20000)
+    private var browsing = false
     private val worker = Executors.newSingleThreadExecutor()
     private data class Transfer(val id: String, val file: File, val name: String, val size: Long,
         var state: String = "queued")
@@ -29,7 +31,7 @@ class KitsuraSoulseekModule : Module() {
         AsyncFunction("connect") { username: String, password: String ->
             synchronized(lock) {
                 require(username.isNotBlank() && password.isNotEmpty()) { "Network credentials required" }
-                check(!batchRunning) { "Download in progress" }
+                check(!batchRunning && !browsing) { "Transfer or browse in progress" }
                 disconnect()
                 val candidate = SoulseekSession(username, password, listenPort = 0, maxConcurrentPeers = 24)
                 try {
@@ -65,6 +67,31 @@ class KitsuraSoulseekModule : Module() {
         AsyncFunction("stopSearch") { id: String ->
             synchronized(lock) { if (id == token?.toString()) token?.let { session?.cancelSearch(it) }; true }
         }
+        AsyncFunction("browsePeer") { username: String ->
+            val current = synchronized(lock) {
+                check(!browsing && !batchRunning && !destroyed)
+                require(results.snapshot().any { it.peer == username })
+                val connected = checkNotNull(session)
+                browsing = true
+                browsed = SearchResults(20000)
+                connected
+            }
+            try {
+                val files = current.browsePublic(username).flatMap { folder ->
+                    folder.files.filter { it.filename.isNotBlank() && !it.filename.contains('\\') && !it.filename.contains('/') }
+                        .map { it.copy(filename = folder.path.trimEnd('\\') + "\\" + it.filename) }
+                }
+                synchronized(lock) {
+                    check(session === current && !destroyed)
+                    browsed.accept(dev.sonora.protocol.peer.SearchResponse(username, 0, files, false, 0, 0, emptyList()))
+                    browsed.snapshot().map { r -> mapOf(
+                        "peer" to r.peer, "path" to r.path, "bytes" to r.bytes.toDouble(),
+                        "format" to r.format, "bitrateKbps" to r.bitrateKbps?.toDouble(),
+                        "sampleRateHz" to r.sampleRateHz?.toDouble(), "bitDepth" to r.bitDepth?.toDouble(),
+                        "freeSlot" to r.freeSlot, "queueLength" to r.queueLength.toDouble()) }
+                }
+            } finally { synchronized(lock) { browsing = false } }
+        }
         AsyncFunction("startDownload") { peer: String, path: String, bytes: Double ->
             synchronized(lock) { enqueue(listOf(findOffer(peer, path, bytes))) }
         }
@@ -97,18 +124,18 @@ class KitsuraSoulseekModule : Module() {
                 "bytes" to item.size.toDouble(), "received" to (if (item.state == "completed") item.size else item.file.length()).toDouble()) } }
         }
         AsyncFunction("disconnect") { synchronized(lock) {
-            check(!batchRunning) { "Download in progress" }; disconnect(); true
+            check(!batchRunning && !browsing) { "Transfer or browse in progress" }; disconnect(); true
         } }
         OnDestroy { synchronized(lock) { destroyed = true; session?.cancelActiveDownload(); disconnect(); worker.shutdownNow() } }
     }
     private fun findOffer(peer: String, path: String, bytes: Double): SoulseekResult {
         require(bytes.isFinite() && bytes > 0 && bytes <= 9007199254740991.0 && bytes == bytes.toLong().toDouble())
-        return results.snapshot().firstOrNull { it.peer == peer && it.path == path && it.bytes == bytes.toLong() }
+        return (results.snapshot() + browsed.snapshot()).firstOrNull { it.peer == peer && it.path == path && it.bytes == bytes.toLong() }
             ?: error("Search result expired; search again")
     }
     // Called with lock held. Snapshot validated offers before new searches replace them.
     private fun enqueue(offers: List<SoulseekResult>): String {
-        check(!destroyed && !batchRunning) { "Download queue busy or module closed" }
+        check(!destroyed && !batchRunning && !browsing) { "Download queue busy or module closed" }
         val current = checkNotNull(session) { "Not connected" }
         val root = File(checkNotNull(appContext.reactContext).filesDir, "kitsura-soulseek")
         check(root.isDirectory || root.mkdirs())
@@ -157,5 +184,6 @@ class KitsuraSoulseekModule : Module() {
         session = null
         token = null
         results = SearchResults()
+        browsed = SearchResults(20000)
     }
 }

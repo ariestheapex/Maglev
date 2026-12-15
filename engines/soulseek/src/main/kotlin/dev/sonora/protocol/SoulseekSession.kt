@@ -516,6 +516,22 @@ class SoulseekSession(
         return dialDirect(username, address, PeerInit.TYPE_PEER)
     }
 
+    fun browsePublic(username: String): List<SharedFolder> {
+        val peer = connectToUser(username) ?: error("Peer unreachable")
+        peer.use {
+            peer.readTimeoutMillis = 10000
+            peer.send(SharedFileListRequest.CODE, byteArrayOf())
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
+            repeat(32) {
+                check(System.nanoTime() < deadline) { "Browse timed out" }
+                val message = peer.read()
+                if (message.code == SharedFileListResponse.CODE)
+                    return SharedFileListResponse.decodePublic(message.body)
+            }
+            error("No directory response")
+        }
+    }
+
     private fun countShared(root: File): Pair<Long, Long> {        if (!root.isDirectory) return 0L to 0L
 
         var directories = 0L

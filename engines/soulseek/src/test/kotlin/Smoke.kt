@@ -10,5 +10,8 @@ fun main() {
     check(results.snapshot().single().bitDepth == 24L)
     results.accept(r.copy(username="other")); results.accept(r.copy(username="third"))
     check(results.snapshot().size == 2)
+    val folders = listOf(SharedFolder("album", listOf(f.copy(filename="track.FLAC"))))
+    check(SharedFileListResponse.decodePublic(SharedFileListResponse.encode(folders)) == folders)
+    check(runCatching { SharedFileListResponse.decodePublic(byteArrayOf(1,2,3)) }.isFailure)
     println("Soulseek metadata and deduplication smoke checks passed")
 }

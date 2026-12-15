@@ -1,5 +1,6 @@
 package dev.sonora.protocol.peer
 
+import dev.sonora.protocol.MessageReader
 import dev.sonora.protocol.MessageWriter
 import dev.sonora.protocol.Zlib
 
@@ -27,6 +28,21 @@ object SharedFileListRequest {
 object SharedFileListResponse {
 
     const val CODE = 5L
+
+    /** Public shares only; trailing private share data is not exposed. */
+    fun decodePublic(body: ByteArray): List<SharedFolder> {
+        val reader = MessageReader(Zlib.decompress(body, 16 * 1024 * 1024))
+        val count = reader.readUInt32()
+        require(count <= 10000)
+        var total = 0L
+        return List(count.toInt()) {
+            val path = reader.readString().replace('/', '\\')
+            val files = reader.readUInt32()
+            total += files
+            require(total <= 20000)
+            SharedFolder(path, List(files.toInt()) { reader.readSharedFile() })
+        }
+    }
 
     fun encode(folders: List<SharedFolder>): ByteArray {
         val writer = MessageWriter().writeUInt32(folders.size.toLong())

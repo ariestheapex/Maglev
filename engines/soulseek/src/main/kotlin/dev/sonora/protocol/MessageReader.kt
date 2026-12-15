@@ -30,7 +30,9 @@ class MessageReader(private val buffer: ByteBuffer) {
     fun readBool(): Boolean = readByte() != 0
 
     fun readBytes(): ByteArray {
-        val bytes = ByteArray(readUInt32().toInt())
+        val length = readUInt32()
+        require(length <= remaining.toLong())
+        val bytes = ByteArray(length.toInt())
         buffer.get(bytes)
         return bytes
     }

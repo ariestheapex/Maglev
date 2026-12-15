@@ -50,9 +50,12 @@ internal fun MessageReader.readSharedFile(): SharedFile {
 
     // A uint32 length followed by the extension bytes. Long obsolete; skipped on parse and
     // sent as empty, matching Nicotine+.
-    skip(readUInt32().toInt())
+    val extensionLength = readUInt32()
+    require(extensionLength <= remaining.toLong())
+    skip(extensionLength.toInt())
 
     val attributeCount = readUInt32()
+    require(attributeCount <= 128 && attributeCount <= remaining / 8L)
     val raw = HashMap<Long, Long>(attributeCount.toInt().coerceIn(0, 16))
     repeat(attributeCount.toInt()) {
         val attributeCode = readUInt32()
