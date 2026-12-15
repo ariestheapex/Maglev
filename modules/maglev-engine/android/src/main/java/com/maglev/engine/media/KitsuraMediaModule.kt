@@ -60,6 +60,13 @@ class KitsuraMediaModule : Module() {
                     require(genre in 0..125)
                     tag.genre = genre
                 }
+                tags["disc"]?.takeIf { it.isNotBlank() }?.let {
+                    require(it.matches(Regex("[1-9][0-9]*(/[1-9][0-9]*)?")))
+                    tag.partOfSet = it
+                }
+                tags["genre"]?.takeIf { it.isNotBlank() }?.let {
+                    tag.setGenreDescription(it)
+                }
                 mp3.id3v2Tag = tag
                 mp3.save(output.absolutePath)
                 Uri.fromFile(output).toString()
