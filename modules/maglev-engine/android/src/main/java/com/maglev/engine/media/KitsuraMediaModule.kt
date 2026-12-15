@@ -8,6 +8,36 @@ import expo.modules.kotlin.modules.ModuleDefinition
 class KitsuraMediaModule : Module() {
     override fun definition() = ModuleDefinition {
         Name("KitsuraMedia")
+        AsyncFunction("editMp3Copy") { uri: String, tags: Map<String, String> ->
+            val context = appContext.reactContext
+                ?: error("Context unavailable")
+            val source = Uri.parse(uri)
+            require(source.scheme == "content" || source.scheme == "file")
+            val input = java.io.File.createTempFile("kitsura-source-", ".mp3", context.cacheDir)
+            val output = java.io.File(context.cacheDir,
+                "kitsura-edited-" + java.util.UUID.randomUUID() + ".mp3")
+            try {
+                context.contentResolver.openInputStream(source)?.use { stream ->
+                    input.outputStream().use { stream.copyTo(it) }
+                } ?: error("Cannot read source")
+                val mp3 = com.mpatric.mp3agic.Mp3File(input.absolutePath)
+                val tag = mp3.id3v2Tag ?: com.mpatric.mp3agic.ID3v24Tag()
+                tags["title"]?.let { tag.title = it }
+                tags["artist"]?.let { tag.artist = it }
+                tags["album"]?.let { tag.album = it }
+                tags["albumArtist"]?.let { tag.albumArtist = it }
+                tags["year"]?.let { tag.year = it }
+                tags["track"]?.let { tag.track = it }
+                mp3.id3v2Tag = tag
+                mp3.save(output.absolutePath)
+                Uri.fromFile(output).toString()
+            } catch (e: Exception) {
+                output.delete()
+                throw e
+            } finally {
+                input.delete()
+            }
+        }
         AsyncFunction("inspect") { uri: String ->
             val context = appContext.reactContext
                 ?: error("Context unavailable")
