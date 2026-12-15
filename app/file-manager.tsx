@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Alert, FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import { Alert, Image, FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Directory, File } from 'expo-file-system';
 import * as ArtworkPicker from 'expo-document-picker';
@@ -253,6 +253,12 @@ export default function FileManager() {
         <Text style={text}>{tags.artworkAction==='replace'
           ? tags.artworkName : tags.artworkAction==='remove'
           ? 'Remove artwork from edited copy' : 'Keep original artwork'}</Text>
+        {tags.artworkAction==='replace'&&!!tags.artworkUri&&
+          <Image source={{uri:tags.artworkUri}}
+            resizeMode="contain"
+            accessibilityLabel="Selected album artwork"
+            style={{width:160,height:160,alignSelf:'center',borderRadius:8,backgroundColor:'#07121F'}}/>
+        }
         <Action label="Choose artwork" disabled={busy} onPress={()=>void pickArtwork()}/>
         <Action label="Remove artwork" disabled={busy} onPress={()=>setTags(old=>({...old,artworkAction:'remove'}))}/>
         <Action label="Keep original artwork" disabled={busy} onPress={()=>setTags(old=>({...old,artworkAction:'keep'}))}/>
