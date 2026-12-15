@@ -2,6 +2,12 @@ import React, { useRef, useState } from 'react';
 import { Alert, FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { Directory, File } from 'expo-file-system';
+import { requireOptionalNativeModule } from 'expo-modules-core';
+
+const media = requireOptionalNativeModule<{
+  inspect(uri:string):Promise<Record<string,string|null>>;
+}>('KitsuraMedia');
+
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { renamePlan } from '../utils/fileManager/renamePlan';
 import { assertVacant } from '../utils/fileManager/operations';
@@ -30,6 +36,25 @@ export default function FileManager() {
   const [newName,setNewName] = useState('');
   const [folderName,setFolderName] = useState('');
   const [busy,setBusy] = useState(false);
+  async function inspectMedia(uri:string) {
+    if(lock.current)return;
+    if(!media){Alert.alert('Metadata reader unavailable');return;}
+    lock.current=true;
+    setBusy(true);
+    try {
+      const tags=await media.inspect(uri);
+      const details=Object.entries(tags)
+        .filter(([,v])=>v!==null&&v!=='')
+        .map(([k,v])=>k+': '+v).join('\n');
+      Alert.alert('Embedded media metadata',details||'No metadata found.');
+    } catch {
+      Alert.alert('Unable to inspect this file');
+    } finally {
+      lock.current=false;
+      setBusy(false);
+    }
+  }
+
   const lock = useRef(false);
   const current = trail[trail.length-1];
   function open(next:Directory[]) {
@@ -117,7 +142,7 @@ export default function FileManager() {
       <Action label={numbering?'Numbering: On':'Numbering: Off'} disabled={busy} onPress={()=>setNumbering(v=>!v)}/>
       <Action label={'Case: '+casing} disabled={busy} onPress={()=>setCasing(v=>v==='Original'?'Uppercase':v==='Uppercase'?'Lowercase':'Original')}/>
       <Text style={muted}>Changing extensions does not convert file formats.</Text>
-      {chosen.length===1&&<><TextInput editable={!busy} value={newName} onChangeText={setNewName} placeholder="Full new filename (include extension)" placeholderTextColor="#83C8FF" style={{...text,padding:10,backgroundColor:'#07121F'}}/><Action label="Rename file" disabled={busy||!newName.trim()} onPress={()=>void run('rename')}/></>}
+      {chosen.length===1&&<><TextInput editable={!busy} value={newName} onChangeText={setNewName} placeholder="Full new filename (include extension)" placeholderTextColor="#83C8FF" style={{...text,padding:10,backgroundColor:'#07121F'}}/><Action label="Inspect media metadata" disabled={busy} onPress={()=>void inspectMedia(chosen[0].uri)}/><Action label="Rename file" disabled={busy||!newName.trim()} onPress={()=>void run('rename')}/></>}
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><Action label="Apply batch rename" disabled={busy||plan.some(r=>!!r.problem)} onPress={()=>void run('batch')}/><Action label="Copy to folder" disabled={busy} onPress={()=>void run('copy')}/><Action label="Move to folder" disabled={busy} onPress={()=>void run('move')}/><Action label="Delete files" disabled={busy} onPress={()=>void run('delete')}/></View><Action label="Clear selection" disabled={busy} onPress={()=>setSelected([])}/>{plan.slice(0,100).map((r,i)=><Text key={i} style={r.problem?{color:'#FF8080'}:muted}>{r.from} → {r.to}{r.problem?' · '+r.problem:''}</Text>)}</View>}
     </View>} ListEmptyComponent={<Text style={muted}>{current?'No matching files':'Select a folder to begin.'}</Text>} renderItem={({item})=>{
       const folder=item instanceof Directory;
