@@ -1,0 +1,43 @@
+{
+  "version": "0.18.1",
+  "archives": {
+    "aria2c.aar": "1dc1fff42d18b42ba9a60a5688530d7f14dda8bf9450178b18ccd84a1bff4311",
+    "library.aar": "579b5fb480892b1abc2b218c2089699d52759cc8d7ba256bf876453f0365faef"
+  },
+  "abis": {
+    "arm64-v8a": {
+      "executable": "c5a92cd0d7b5763f9b557007db304aad473d0d9e7685cb79f103a965991979b3",
+      "libraries": {
+        "libandroid-support.so": "739cf829511d71dafd6c67fdbb70f3f0c6048642ea2e1967790ee961fde14430",
+        "libc++_shared.so": "e2c8b96cca9bd385a5eafda4648b5d8434fa84ce3f836f4d5790a0307b1728af",
+        "libcares.so": "a589a5f2c5a7b24fb8b342c3cfeb04015c644228f9cfea355bf478d88e97daee",
+        "libgmp.so": "d3a7002e8fb504301bc12278260e36eae34c81d15cf8afe72cf4a769832b6f92",
+        "libgnutls.so": "b384015e574b53649ce8e885ca24d6e5572210492f02a3eb38e0761661d3f982",
+        "libhogweed.so.6": "1400b8cdec5a5efef3a9b83e86194b9364182751edbfcf2ecdf15a55fc911b65",
+        "libiconv.so": "53349c7a84ad06da53c3976754c742d6a79f3297562f0fbe61b7ee620f783667",
+        "libidn2.so": "f5efe369f31db41c3bde8629eaa7788b69f8250b512b743cdc88e648679215fd",
+        "libnettle.so.8": "519b393a23b49d85b5a488c3e16e69d5fc9fd558c9f7bcd5a97189fefa6430ef",
+        "libunistring.so": "e993b775f8ce105e5217c39639c33038e071daf15abbf73e2d7214d3205e15c9",
+        "libxml2.so.16": "d59fe4eb5433f9151174856237b0260a282455b9cdeaa76368773b32e9d154e9",
+        "libz.so.1": "48e2185711efd2aaecbcef631660ad1dda03cfdfe936341e591fefcecd6cbc2d"
+      }
+    },
+    "armeabi-v7a": {
+      "executable": "45d1fa54bb95c6184c78497ca5a9e0e815ab202c4ab6f870cef96a2c61b3b121",
+      "libraries": {
+        "libandroid-support.so": "2d569da2ffc5515fd4d634f22ab5d13c2686d38e8869ceed847ad3319c6bf999",
+        "libc++_shared.so": "e7e20f6e0f3f181e853cea50373ecee2ccfe95c668dce72d0999b2469c92d0e1",
+        "libcares.so": "cf35ff2e7c572a80cb71e74a427690cd6149aa53781f3f049acc846aea08c6f1",
+        "libgmp.so": "075d61635040ddc4bbc38af0513048ac39dec0fce18c5572326e403f6b914547",
+        "libgnutls.so": "a4b69f3a9a8772fbea5bb5159ea96a96e106ca89a5b73a0a04f2863215d68362",
+        "libhogweed.so.6": "2b5d6b9591d9d4cde2254f99b333a164b0e19f69b0329dbcccba772f88c063d8",
+        "libiconv.so": "1d4f74e065e08a135b70909328e82e44346091bc26ba414190c0b2e9509c9381",
+        "libidn2.so": "ab68a330c13eb6e7a6aac2298498ce1d553bd323f86b94f6c72b879c968b8b2a",
+        "libnettle.so.8": "3218c2dc5a113c8bc07b3ceab7e027fab76849d5a1c7589ed5f3d717474a6ef5",
+        "libunistring.so": "7d982a1189afab058c47971598273fb3c52050e7569321caea834e4f06bb2b63",
+        "libxml2.so.16": "5f26a05138b37012dbf218a25cea3f05c2df422dc1bd37ce0bdac710e82b06d4",
+        "libz.so.1": "ac7285970edfa92fb079d4b601ae46f3cc072fca37cd3d566ffefd03d528e497"
+      }
+    }
+  }
+}

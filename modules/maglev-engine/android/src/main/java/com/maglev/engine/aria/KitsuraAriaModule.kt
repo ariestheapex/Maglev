@@ -42,6 +42,37 @@ class KitsuraAriaModule : Module() {
             val reply = JSONObject(data); check(!reply.has("error")) { "aria2 rejected request" }; return reply.get("result")
         } finally { conn.disconnect() }
     }
+    // Only the executable lives in the installed nativeLibraryDir. Versioned libraries
+    // are data assets extracted into a private directory for this subprocess alone.
+    private fun prepareLibraries(): File {
+        val abi = if (android.os.Process.is64Bit()) "arm64-v8a" else "armeabi-v7a"
+        check(abi in android.os.Build.SUPPORTED_ABIS) { "aria2 not packaged for this ABI" }
+        val dir = File(root, "dependencies-$abi")
+        check(dir.mkdirs() || dir.isDirectory)
+        context.assets.open("kitsura-aria2/$abi.zip").use { input ->
+            java.util.zip.ZipInputStream(input).use { zip ->
+                val seen = mutableSetOf<String>()
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    check(!entry.isDirectory && entry.name.matches(Regex("lib[A-Za-z0-9_+.-]+\\.so(?:\\.[0-9]+)*")) && seen.add(entry.name) && seen.size <= 64)
+                    val target = File(dir, entry.name)
+                    val temp = File.createTempFile("dep-", ".tmp", dir)
+                    try {
+                        temp.outputStream().use { out ->
+                            val buffer = ByteArray(8192); var total = 0L
+                            while (true) { val n = zip.read(buffer); if (n < 0) break; total += n; check(total <= 64L * 1024 * 1024); out.write(buffer, 0, n) }
+                            check(total > 0)
+                        }
+                        check(temp.renameTo(target)) { "Unable to install aria2 dependency" }
+                    } finally { temp.delete() }
+                    zip.closeEntry()
+                }
+                check(seen.isNotEmpty())
+                dir.listFiles()?.filter { it.name !in seen }?.forEach { check(it.delete()) }
+            }
+        }
+        return dir
+    }
     private fun start(): String {
         check(android.os.Build.VERSION.SDK_INT >= 26 && binary.isFile && binary.canExecute()) { "Verified native executable not bundled" }
         if (running()) return rpc("getVersion").toString()
@@ -50,7 +81,10 @@ class KitsuraAriaModule : Module() {
         port = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
         secret = UUID.randomUUID().toString()+UUID.randomUUID().toString()
         val args = listOf(binary.absolutePath,"--no-conf=true","--enable-rpc=true","--rpc-listen-all=false","--rpc-allow-origin-all=false","--rpc-listen-port=$port","--rpc-secret=$secret","--dir=${dir.absolutePath}","--input-file=${session.absolutePath}","--save-session=${session.absolutePath}","--save-session-interval=15","--continue=true","--max-concurrent-downloads=2","--max-connection-per-server=4","--split=4","--check-certificate=true","--follow-torrent=false","--follow-metalink=false","--enable-dht=false","--enable-dht6=false","--bt-enable-lpd=false","--auto-file-renaming=true","--allow-overwrite=false","--quiet=true")
-        process = ProcessBuilder(args).redirectErrorStream(true).redirectOutput(File(root,"engine.log")).start()
+        val libs = prepareLibraries()
+        val builder = ProcessBuilder(args).redirectErrorStream(true).redirectOutput(File(root,"engine.log"))
+        builder.environment()["LD_LIBRARY_PATH"] = libs.absolutePath
+        process = builder.start()
         try {
             repeat(30) { if (!running()) error("aria2 exited during startup"); try { return rpc("getVersion").toString() } catch (_: Exception) { Thread.sleep(150) } }
             error("aria2 startup timed out")
