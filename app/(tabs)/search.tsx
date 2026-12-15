@@ -46,6 +46,7 @@ import { useAddedTray } from '../../components/search/AddedTray';
 import { useSubtitleAvailability } from '../../components/subtitles/useSubtitleEntry';
 import { bannerPlan, buildAsk } from '../../utils/addedTray';
 import { isVideoResult } from '../../utils/mediaKind';
+import { QUALITY_OPTIONS, passesTorrentDiscovery, type ReleaseQuality } from '../../utils/search/releaseQuality';
 import { AriaPanel } from '../../components/search/AriaPanel';
 import { UsenetPanel } from '../../components/search/UsenetPanel';
 import { useUsenetSearch } from '../../utils/search/useUsenetSearch';
@@ -88,6 +89,8 @@ export default function SearchScreen() {
   const [prefs, updatePrefs] = useSearchPrefs();
 
   const [query, setQuery] = useState('');
+  const [releaseFilter, setReleaseFilter] = useState<ReleaseQuality>('All');
+  const [corroborated, setCorroborated] = useState(false);
   const [networkChoice, setNetworkChoice] = useState<NetworkSelection>('auto');
   const [autoNetwork, setAutoNetwork] = useState<Network | undefined>(undefined);
   const networkLocked = useRef(false);
@@ -519,16 +522,16 @@ export default function SearchScreen() {
     if (choice === 'auto') setAutoNetwork(undefined);
   };
   const networkLabels: Record<NetworkSelection, string> = { auto: 'Auto', torrents: 'Torrents', soulseek: 'Soulseek', usenet: 'Usenet', web: 'Web' };
-  const rankKey = `${activeNetwork ?? 'all'}|${prefs.sort}|${sourceFilter ?? ''}|${rankTick}|${hideNoShare}|${sizeFilter.minBytes ?? ''}-${sizeFilter.maxBytes ?? ''}`;
+  const rankKey = `${releaseFilter}|${corroborated}|${activeNetwork ?? 'all'}|${prefs.sort}|${sourceFilter ?? ''}|${rankTick}|${hideNoShare}|${sizeFilter.minBytes ?? ''}-${sizeFilter.maxBytes ?? ''}`;
   const lastRankKey = useRef(rankKey);
   const shown = useMemo(() => {
     const base = (update?.results ?? []).filter((r) => !activeNetwork || existingNetwork(r) === activeNetwork);
     const bySource = sourceFilter ? base.filter((r) => r.sources.includes(sourceFilter)) : base;
-    const filtered = bySource.filter((r) => passesResultFilter(r, { hideDead: hideNoShare, ...sizeFilter }));
+    const filtered = bySource.filter((r) => passesResultFilter(r, { hideDead: hideNoShare, ...sizeFilter }) && passesTorrentDiscovery(r, releaseFilter, corroborated));
     const ranked = sortResults(filtered, prefs.sort, trimmed);
     if (lastRankKey.current !== rankKey) return ranked;
     return stableOrder(shownKeys.current, ranked, seenRowCount(highWater.current), keyOfResult);
-  }, [update, sourceFilter, prefs.sort, trimmed, rankKey, hideNoShare, sizeFilter, activeNetwork]);
+  }, [update, sourceFilter, prefs.sort, trimmed, rankKey, hideNoShare, sizeFilter, activeNetwork, releaseFilter, corroborated]);
   useEffect(() => {
     if (lastRankKey.current !== rankKey) {
       lastRankKey.current = rankKey;
@@ -978,6 +981,17 @@ export default function SearchScreen() {
           <NoticeBanner notice={notice} onDismiss={dismiss} />
         </View>
       ) : null}
+      {(!activeNetwork || activeNetwork === 'torrents') && trimmed.length >= MIN_QUERY && (
+        <View style={{ paddingHorizontal: spacing.md, paddingBottom: spacing.xs }} onTouchStart={() => { networkLocked.current = true; }}>
+          <Text style={{ color: colors.textMuted }}>Torrent quality hints · inferred from names</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.xs }}>
+            {QUALITY_OPTIONS.map(q => <Chip key={q} selected={releaseFilter === q} label={q} onPress={() => { networkLocked.current = true; setReleaseFilter(q); }} />)}
+            <Chip selected={corroborated} label="2+ sources" onPress={() => { networkLocked.current = true; setCorroborated(v => !v); }} />
+            <Chip selected={false} label="Reset" onPress={() => { setReleaseFilter('All'); setCorroborated(false); }} />
+          </ScrollView>
+          <Text style={{ color: colors.textMuted }}>Source counts are before these filters. Multiple sources do not verify content or safety.</Text>
+        </View>
+      )}
       {activeNetwork === 'web' && <AriaPanel />}
       <View style={styles.body}>{activeNetwork === 'soulseek' ? <SoulseekPanel connected={slsk.connected} onConnect={slsk.connect} onConnectSaved={slsk.connectSaved} onDisconnect={slsk.disconnect} rows={slsk.rows} busy={slsk.busy} error={slsk.error} /> : activeNetwork === 'usenet' ? <UsenetPanel search={usenet} onInteraction={() => { networkLocked.current = true; }} /> : body}</View>
       {solvingProvider?.cloudflare ? (
