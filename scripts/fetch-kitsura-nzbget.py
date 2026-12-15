@@ -1,41 +1,68 @@
 #!/usr/bin/env python3
-"""Stage pinned official Android NZBGet assets; never execute downloaded code."""
-import hashlib, json, pathlib, re, subprocess, tempfile, urllib.request, tarfile, shutil, sys
+"""Verify the pinned upstream installer and inspect its payload without executing it."""
+import argparse, hashlib, json, pathlib, re, subprocess, tempfile, urllib.request, tarfile, shutil
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 TAG='v26.3'
-API=f'https://api.github.com/repos/nzbgetcom/nzbget/releases/tags/{TAG}'
+NAME='nzbget-26.3-bin-android.run'
+URL=f'https://github.com/nzbgetcom/nzbget/releases/download/{TAG}/{NAME}'
+SHA='a9b6b58f74a0411a75aa2a285a002583b7db6d1f2344b596910411927f0a9b9e'
+SIZE=27599837
 ARCH={'arm64-v8a':'aarch64','armeabi-v7a':'armhf','x86_64':'x86_64'}
-def request(url):
-    return urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':'Kitsura-build','Accept':'application/vnd.github+json'}),timeout=90)
+def verify(p):
+    if p.stat().st_size!=SIZE or hashlib.sha256(p.read_bytes()).hexdigest()!=SHA: raise ValueError('Pinned installer size or SHA256 mismatch')
+def payload_offset(p):
+    with p.open('rb') as f: head=f.read(1024*1024)
+    m=re.search(rb'^HEADER=[\x22\x27]?([0-9]+)[\x22\x27]?\s*$',head,re.M)
+    if not m: raise ValueError('Missing numeric installer HEADER')
+    n=int(m[1]);
+    if not 0<n<len(head) or head[n:n+2]!=b'\x1f\x8b': raise ValueError('Unexpected gzip payload offset')
+    return n
+
+def extract_selected(p,out,abis):
+    wanted={f'{tool}-{ARCH[a]}' for a in abis for tool in ('nzbget','7za','unrar','unrar7')}
+    found={}
+    with p.open('rb') as f:
+        f.seek(payload_offset(p))
+        with tarfile.open(fileobj=f,mode='r|gz') as tar:
+            for m in tar:
+                name=pathlib.PurePosixPath(m.name).name
+                if name not in wanted: continue
+                if name in found or not m.isfile() or not 0<m.size<=64*1024*1024: raise ValueError('Unexpected member: '+name)
+                dst=out/name
+                with tar.extractfile(m) as src,dst.open('wb') as target: shutil.copyfileobj(src,target)
+                found[name]=dst
+    return found
+
 def main():
-    abis=sys.argv[1:] or ['arm64-v8a']
-    if len(set(abis))!=len(abis) or any(a not in ARCH for a in abis): raise ValueError('Unsupported ABI')
-    with request(API) as r: release=json.load(r)
-    if release['tag_name']!=TAG or release['draft'] or release['prerelease']: raise ValueError('Unexpected release')
+    ap=argparse.ArgumentParser();ap.add_argument('abis',nargs='*',default=['arm64-v8a']);ap.add_argument('--installer',type=pathlib.Path);ap.add_argument('--stage',action='store_true');args=ap.parse_args()
+    abis=args.abis or ['arm64-v8a']
+    if len(set(abis))!=len(abis) or any(a not in ARCH for a in abis): raise ValueError('Unsupported or duplicate ABI')
     with tempfile.TemporaryDirectory() as tmp:
-        tmp=pathlib.Path(tmp); manifest=[]
-        for abi in abis:
-            name=f'nzbget-{TAG[1:]}-bin-android-{ARCH[abi]}.tar.gz'
-            asset=next((a for a in release['assets'] if a['name']==name),None)
-            if asset is None: raise ValueError(f'Official asset unavailable: {name}')
-            digest=asset.get('digest') or ''
-            if not re.fullmatch(r'sha256:[a-f0-9]{64}',digest): raise ValueError('No upstream SHA256 metadata; refusing unverified download')
-            url=asset['browser_download_url']; expected=f'https://github.com/nzbgetcom/nzbget/releases/download/{TAG}/{name}'
-            if url!=expected: raise ValueError('Unexpected asset URL')
-            archive=tmp/name; h=hashlib.sha256(); count=0
-            with request(url) as r,archive.open('wb') as f:
+        tmp=pathlib.Path(tmp); p=args.installer or tmp/NAME
+        if not args.installer:
+            with urllib.request.urlopen(urllib.request.Request(URL,headers={'User-Agent':'Kitsura-build'}),timeout=90) as r,p.open('wb') as f:
+                count=0
                 while chunk:=r.read(1024*1024):
                     count+=len(chunk)
-                    if count>128*1024*1024: raise ValueError('Archive exceeds limit')
-                    h.update(chunk); f.write(chunk)
-            if h.hexdigest()!=digest[7:] or count!=asset['size']: raise ValueError('Archive verification failed')
-            with tarfile.open(archive,'r:gz') as tar:
-                candidates=[m for m in tar if m.isfile() and pathlib.PurePosixPath(m.name).name=='nzbget']
-                if len(candidates)!=1 or not 0<candidates[0].size<=64*1024*1024: raise ValueError('Unexpected binary layout')
-                binary=tmp/abi; binary.write_bytes(tar.extractfile(candidates[0]).read())
-            sha=hashlib.sha256(binary.read_bytes()).hexdigest()
-            subprocess.run(['bash',str(ROOT/'scripts/stage-kitsura-nzbget.sh'),abi,str(binary),sha],cwd=ROOT,check=True)
-            manifest.append({'abi':abi,'asset':url,'archive_sha256':digest[7:],'binary_sha256':sha,'source':f'https://github.com/nzbgetcom/nzbget/tree/{TAG}'})
-        dest=ROOT/'engines/usenet/staged-binaries.json'; dest.write_text(json.dumps(manifest,indent=2)+'\n')
-    print('Staged native executable(s); device and redistribution checks remain mandatory.')
+                    if count>SIZE: raise ValueError('Installer exceeds pinned size')
+                    f.write(chunk)
+        verify(p);print('PASS pinned installer SHA256 and size',flush=True)
+        files=extract_selected(p,tmp,abis); manifest=[]; failures=[]
+        for abi in abis:
+            for tool in ('nzbget','7za','unrar','unrar7'):
+                name=f'{tool}-{ARCH[abi]}'
+                if name not in files: failures.append(name+': missing');continue
+                binary=files[name];sha=hashlib.sha256(binary.read_bytes()).hexdigest()
+                proc=subprocess.run(['bash',str(ROOT/'scripts/stage-kitsura-nzbget.sh'),abi,str(binary),sha,'--check-only'],cwd=ROOT)
+                print(('PASS ' if proc.returncode==0 else 'FAIL ')+name+' '+sha,flush=True)
+                if proc.returncode: failures.append(name+': ELF gate failed')
+                manifest.append({'abi':abi,'tool':tool,'sha256':sha,'elf_pass':proc.returncode==0})
+        print(json.dumps({'release':TAG,'installer_sha256':SHA,'files':manifest,'failures':failures},indent=2),flush=True)
+        if failures: raise SystemExit('Validation failed: '+', '.join(failures))
+        if args.stage:
+            for abi in abis:
+                binary=files[f'nzbget-{ARCH[abi]}'];sha=hashlib.sha256(binary.read_bytes()).hexdigest()
+                subprocess.run(['bash',str(ROOT/'scripts/stage-kitsura-nzbget.sh'),abi,str(binary),sha],cwd=ROOT,check=True)
+            (ROOT/'engines/usenet/staged-binaries.json').write_text(json.dumps({'asset':URL,'archive_sha256':SHA,'source':f'https://github.com/nzbgetcom/nzbget/tree/{TAG}','files':manifest},indent=2)+'\n')
+        print('All requested ELF checks passed. Helpers inspected only; Android runtime and licensing checks pending.')
 if __name__=='__main__': main()

@@ -2,7 +2,7 @@
 # Run on build host only with a verified upstream Android executable and SHA-256.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-[[ $# = 3 ]] || { echo 'Usage: bash scripts/stage-kitsura-nzbget.sh ABI /path/to/nzbget SHA256' >&2; exit 2; }
+[[ $# = 3 || ( $# = 4 && $4 = --check-only ) ]] || { echo 'Usage: bash scripts/stage-kitsura-nzbget.sh ABI /path/to/nzbget SHA256 [--check-only]' >&2; exit 2; }
 abi=$1; src=$2; digest=$3
 case "$abi" in arm64-v8a) machine='AArch64'; interp='linker64';; armeabi-v7a) machine='ARM'; interp='linker';; x86_64) machine='Advanced Micro Devices X86-64'; interp='linker64';; *) echo 'Unsupported ABI' >&2; exit 2;; esac
 [[ -f "$src" && "$digest" =~ ^[0-9a-fA-F]{64}$ ]] || exit 2
@@ -27,6 +27,7 @@ needed=set(re.findall(r'\(NEEDED\).*?\[([^]]+)\]',dynamic))
 if needed-allowed: raise SystemExit('Unpackaged dependencies: '+', '.join(sorted(needed-allowed)))
 if '(RPATH)' in dynamic or '(RUNPATH)' in dynamic: raise SystemExit('Unexpected library search path')
 CHECK_ELF
+if [[ ${4:-} == --check-only ]]; then echo "ELF validation passed: $abi $src"; exit 0; fi
 # Only stage the executable; a build must separately verify dependencies, 16KB page alignment and license obligations.
 dest="modules/maglev-engine/android/src/main/jniLibs/$abi/libkitsura_nzbget.so"
 install -D -m 755 "$src" "$dest"
