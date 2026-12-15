@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Stack } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import {
   DEFAULT_SORT_FOLDERS,
   maglevEngine,
@@ -22,6 +22,7 @@ const hideCopy = {
 } as const;
 
 export default function StorageSettings() {
+  const router = useRouter();
   const { settings, updateSettings } = useSettings();
   const { storageStatus: contextStorageStatus, defaultStoragePath } = useEngine();
   const [liveStorageStatus, setLiveStorageStatus] = useState<StorageStatus | null>(null);
@@ -116,6 +117,7 @@ export default function StorageSettings() {
         />
       </Card>
       <Caption>{caption}</Caption>
+      <Button label="Open Kitsura Files" onPress={() => router.push('/file-manager')} variant="secondary" />
       <Button label="Change folder" onPress={change} variant="secondary" />
       {folder ? (
         <Button label="Use default folder" onPress={useDefault} variant="ghost" />
