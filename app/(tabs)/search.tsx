@@ -46,6 +46,7 @@ import { useAddedTray } from '../../components/search/AddedTray';
 import { useSubtitleAvailability } from '../../components/subtitles/useSubtitleEntry';
 import { bannerPlan, buildAsk } from '../../utils/addedTray';
 import { isVideoResult } from '../../utils/mediaKind';
+import { AriaPanel } from '../../components/search/AriaPanel';
 import { UsenetPanel } from '../../components/search/UsenetPanel';
 import { useUsenetSearch } from '../../utils/search/useUsenetSearch';
 import { SoulseekPanel } from '../../components/search/SoulseekPanel';
@@ -977,6 +978,7 @@ export default function SearchScreen() {
           <NoticeBanner notice={notice} onDismiss={dismiss} />
         </View>
       ) : null}
+      {activeNetwork === 'web' && <AriaPanel />}
       <View style={styles.body}>{activeNetwork === 'soulseek' ? <SoulseekPanel connected={slsk.connected} onConnect={slsk.connect} onConnectSaved={slsk.connectSaved} onDisconnect={slsk.disconnect} rows={slsk.rows} busy={slsk.busy} error={slsk.error} /> : activeNetwork === 'usenet' ? <UsenetPanel search={usenet} onInteraction={() => { networkLocked.current = true; }} /> : body}</View>
       {solvingProvider?.cloudflare ? (
         <CloudflareSolverSheet
