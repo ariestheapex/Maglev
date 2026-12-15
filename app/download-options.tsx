@@ -649,7 +649,7 @@ function DownloadOptions({ url, holder, since }: { url: string; holder: string |
                 <RadioCard
                   key={optionKey(o)}
                   title={mp3Mode ? mp3RowLabel(mp3Est) : o.label}
-                  description=""
+                  description={`${o.ext.toUpperCase()} · ${o.sizeExact ? 'Reported size' : 'Estimated or unknown size'}`}
                   icon={o.audioOnly ? 'file-audio' : 'file-video'}
                   selected={optionKey(o) === optionKey(picked)}
                   onPress={() => pickOption(o)}
