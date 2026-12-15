@@ -123,6 +123,18 @@ class KitsuraSoulseekModule : Module() {
                 }
             }
         }
+        AsyncFunction("shareCompleted") { id: String, limitKiB: Int ->
+            synchronized(lock) {
+                val item = batch.firstOrNull { it.id == id } ?: error("File is no longer in this batch")
+                check(item.state == "completed")
+                val name = if (item.name == "payload.part") "download.part.file" else item.name
+                val file = File(checkNotNull(item.file.parentFile), name)
+                check(file.isFile && file.length() == item.size)
+                checkNotNull(session).shareCompletedFile("${item.id.take(8)}-$name", file, limitKiB)
+            }
+        }
+        AsyncFunction("stopSharing") { synchronized(lock) { session?.stopSharing(); true } }
+        AsyncFunction("shareCount") { synchronized(lock) { session?.shareCount() ?: 0 } }
         AsyncFunction("exportDownload") { id: String ->
             exportDownload(id)
         }

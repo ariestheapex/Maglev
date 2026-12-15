@@ -137,6 +137,34 @@ class SoulseekSession(
      * thing tying that connection back to the negotiation.
      */
     private val pendingUploads = ConcurrentHashMap<String, NegotiatingUpload>()
+    private val shareLock = Any()
+    private val approvedFiles = linkedMapOf<String, File>()
+    private var activeUpload: PeerSession? = null
+    private var uploadLimit = 512L * 1024
+
+    // Only explicit, session-scoped selections. Never enumerate Android storage.
+    fun shareCompletedFile(name: String, file: File, limitKiB: Int): Int {
+        require(limitKiB in 64..8192 && name.isNotBlank() && name.none { it == '\\' || it == '/' })
+        val count = synchronized(shareLock) {
+            check(!closed && file.isFile && approvedFiles.size < 100)
+            approvedFiles["Kitsura\\$name"] = file
+            uploadLimit = limitKiB.toLong() * 1024
+            approvedFiles.size
+        }
+        runCatching { advertiseShares() }
+        return count
+    }
+    fun stopSharing() {
+        synchronized(shareLock) {
+            approvedFiles.clear()
+            negotiatingUploads.clear()
+            pendingUploads.clear()
+            runCatching { activeUpload?.close() }
+        }
+        if (!closed) runCatching { advertiseShares() }
+    }
+    fun shareCount(): Int = synchronized(shareLock) { approvedFiles.size }
+
 
     /** The node we receive other users' searches from, once one adopts us. */
     @Volatile
@@ -260,7 +288,8 @@ class SoulseekSession(
      * before that field is assigned.
      */
     private fun advertiseShares(connection: ServerConnection) {
-        val (directories, files) = shareDirectory?.let(::countShared) ?: (0L to 0L)
+        val files = shareCount().toLong()
+        val directories = if (files > 0) 1L else 0L
         onTrace("advertising $directories directory(ies), $files file(s)")
         connection.send(SharedFoldersFiles.CODE, SharedFoldersFiles.request(directories, files))
     }
@@ -731,7 +760,15 @@ class SoulseekSession(
      * socket open would leak it whenever a peer never comes back.
      */
     private fun serveUpload(session: PeerSession, upload: NegotiatingUpload) {
+        val limit = synchronized(shareLock) {
+            if (closed || activeUpload != null || approvedFiles[upload.virtualPath] != upload.file) {
+                session.close(); return
+            }
+            activeUpload = session
+            uploadLimit
+        }
         try {
+            session.readTimeoutMillis = 30_000
             val out = session.outputStream()
             out.write(FileTransfer.Init.encode(upload.token))
             out.flush()
@@ -741,13 +778,23 @@ class SoulseekSession(
             )
 
             upload.file.inputStream().use { input ->
-                FileTransfer.skipBytes(input, offset)
-
-                val sent = FileTransfer.copyBytes(
-                    input = input,
-                    destination = out,
-                    length = upload.file.length() - offset,
-                )
+                require(offset in 0..upload.file.length())
+                require(FileTransfer.skipBytes(input, offset) == offset)
+                val length = upload.file.length() - offset
+                val buffer = ByteArray(16 * 1024)
+                var sent = 0L
+                val start = System.nanoTime()
+                while (sent < length) {
+                    check(synchronized(shareLock) { !closed && approvedFiles[upload.virtualPath] == upload.file && activeUpload === session })
+                    val n = input.read(buffer, 0, minOf(buffer.size.toLong(), length - sent).toInt())
+                    check(n > 0)
+                    val due = ((sent + n).toDouble() / limit * 1000).toLong()
+                    val wait = due - (System.nanoTime() - start) / 1_000_000
+                    if (wait > 0) Thread.sleep(wait)
+                    out.write(buffer, 0, n)
+                    sent += n
+                }
+                out.flush()
 
                 onTrace("uploaded $sent bytes of ${upload.virtualPath} to ${session.username}")
             }
@@ -755,7 +802,8 @@ class SoulseekSession(
             // A peer that hangs up mid-transfer is ordinary, not an error worth surfacing.
             onTrace("upload to ${session.username} ended: ${e.javaClass.simpleName}")
         } finally {
-            session.close()
+            runCatching { session.close() }
+            synchronized(shareLock) { if (activeUpload === session) activeUpload = null }
         }
     }
 
@@ -946,9 +994,7 @@ class SoulseekSession(
      */
     private fun handleQueueUpload(session: PeerSession, body: ByteArray) {
         val requested = runCatching { QueueUpload.parse(body) }.getOrNull() ?: return
-        val root = shareDirectory ?: return
-
-        val file = runCatching { findSharedFile(root, requested) }.getOrNull()
+        val file = synchronized(shareLock) { approvedFiles[requested]?.takeIf { it.isFile } }
 
         if (file == null) {
             onTrace("upload requested but not shared: $requested")
@@ -960,7 +1006,15 @@ class SoulseekSession(
 
         // The token has to exist before the peer answers, so the reply can be matched to it.
         val token = nextToken.getAndIncrement() and 0xFFFF_FFFFL
-        negotiatingUploads[session.username] = NegotiatingUpload(token, file, requested)
+        val offer = NegotiatingUpload(token, file, requested)
+        val allowed = synchronized(shareLock) {
+            if (closed || approvedFiles[requested] != file || activeUpload != null || negotiatingUploads.size + pendingUploads.size >= 16 || negotiatingUploads.containsKey(session.username) || pendingUploads.containsKey(session.username)) false
+            else { negotiatingUploads[session.username] = offer; true }
+        }
+        if (!allowed) {
+            runCatching { session.send(UploadDenied.CODE, UploadDenied.deny(requested, "Upload busy or sharing disabled.")) }
+            return
+        }
 
         onTrace("upload queued by ${session.username}: $requested (${file.length()} bytes)")
 
@@ -1017,9 +1071,12 @@ class SoulseekSession(
      * connection, and an unreadable share folder is a local problem rather than theirs.
      */
     private fun replyWithSharedFiles(session: PeerSession) {
-        val root = shareDirectory ?: return
-
-        val folders = runCatching { sharedFolders(root) }.getOrNull() ?: return
+        val folders = synchronized(shareLock) {
+            val files = approvedFiles.mapNotNull { (path, file) ->
+                if (file.isFile) SharedFile(filename = path.substringAfterLast('\\'), size = file.length(), attributes = FileAttributes()) else null
+            }
+            if (files.isEmpty()) emptyList() else listOf(SharedFolder("Kitsura", files))
+        }
         onTrace("browsed by ${session.username}: ${folders.size} folder(s)")
 
         runCatching {
@@ -1062,6 +1119,7 @@ class SoulseekSession(
 
     override fun close() {
         closed = true
+        stopSharing()
         searches.clear()
         negotiatingUploads.clear()
         pendingUploads.clear()
