@@ -28,22 +28,17 @@ class KitsuraSoulseekModule : Module() {
     private var destroyed = false
     override fun definition() = ModuleDefinition {
         Name("KitsuraSoulseek")
-        AsyncFunction("connect") { username: String, password: String ->
+        AsyncFunction("connect") { username: String, password: String, remember: Boolean ->
+            synchronized(lock) { connectNetwork(username, password, remember) }
+        }
+        AsyncFunction("connectSaved") {
             synchronized(lock) {
-                require(username.isNotBlank() && password.isNotEmpty()) { "Network credentials required" }
-                check(!batchRunning && !browsing) { "Transfer or browse in progress" }
-                disconnect()
-                val candidate = SoulseekSession(username, password, listenPort = 0, maxConcurrentPeers = 24)
-                try {
-                    if (candidate.connect() !is LoginResponse.Success) error("Soulseek rejected login")
-                    session = candidate
-                    true
-                } catch (e: Exception) {
-                    candidate.close()
-                    throw IllegalStateException("Soulseek connection failed or login rejected")
-                }
+                val (username, password) = credentials().load()
+                connectNetwork(username, password, false)
             }
         }
+        AsyncFunction("hasSavedCredentials") { synchronized(lock) { credentials().exists() } }
+        AsyncFunction("forgetCredentials") { synchronized(lock) { credentials().forget(); true } }
         AsyncFunction("search") { query: String ->
             synchronized(lock) {
                 val current = checkNotNull(session) { "Not connected" }
@@ -127,6 +122,22 @@ class KitsuraSoulseekModule : Module() {
             check(!batchRunning && !browsing) { "Transfer or browse in progress" }; disconnect(); true
         } }
         OnDestroy { synchronized(lock) { destroyed = true; session?.cancelActiveDownload(); disconnect(); worker.shutdownNow() } }
+    }
+    private fun credentials() = SoulseekCredentials(checkNotNull(appContext.reactContext))
+    // Returns whether requested credential storage succeeded. Network login remains usable if storage fails.
+    private fun connectNetwork(username: String, password: String, remember: Boolean): Boolean {
+        require(username.isNotBlank() && password.isNotEmpty()) { "Network credentials required" }
+        check(!destroyed && !batchRunning && !browsing) { "Transfer or browse in progress" }
+        disconnect()
+        val candidate = SoulseekSession(username, password, listenPort = 0, maxConcurrentPeers = 24)
+        try {
+            if (candidate.connect() !is LoginResponse.Success) error("Soulseek rejected login")
+            session = candidate
+        } catch (e: Exception) {
+            candidate.close()
+            throw IllegalStateException("Soulseek connection failed or login rejected")
+        }
+        return !remember || runCatching { credentials().save(username, password) }.isSuccess
     }
     private fun findOffer(peer: String, path: String, bytes: Double): SoulseekResult {
         require(bytes.isFinite() && bytes > 0 && bytes <= 9007199254740991.0 && bytes == bytes.toLong().toDouble())

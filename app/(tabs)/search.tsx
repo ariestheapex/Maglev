@@ -975,7 +975,7 @@ export default function SearchScreen() {
           <NoticeBanner notice={notice} onDismiss={dismiss} />
         </View>
       ) : null}
-      <View style={styles.body}>{activeNetwork === 'soulseek' ? <SoulseekPanel connected={slsk.connected} onConnect={slsk.connect} onDisconnect={slsk.disconnect} rows={slsk.rows} busy={slsk.busy} error={slsk.error} /> : networkUnavailable ? (
+      <View style={styles.body}>{activeNetwork === 'soulseek' ? <SoulseekPanel connected={slsk.connected} onConnect={slsk.connect} onConnectSaved={slsk.connectSaved} onDisconnect={slsk.disconnect} rows={slsk.rows} busy={slsk.busy} error={slsk.error} /> : networkUnavailable ? (
         <EmptyBlock icon="search" title={`${networkLabels[activeNetwork as Network]} is not connected`} body="This network engine is not integrated in this development checkpoint. No results are fabricated." />
       ) : body}</View>
       {solvingProvider?.cloudflare ? (
