@@ -59,7 +59,7 @@ export default function FileManager() {
 
   const [tags,setTags]=useState<Record<string,string>>({});
   const [editing,setEditing]=useState<string|null>(null);
-  const tagFields=['title','artist','album','albumArtist','year','track'];
+  const tagFields=['title','artist','album','albumArtist','year','track','genreCode'];
   const lock = useRef(false);
 
   async function pickArtwork() {
@@ -256,7 +256,7 @@ export default function FileManager() {
         <Action label="Choose artwork" disabled={busy} onPress={()=>void pickArtwork()}/>
         <Action label="Remove artwork" disabled={busy} onPress={()=>setTags(old=>({...old,artworkAction:'remove'}))}/>
         <Action label="Keep original artwork" disabled={busy} onPress={()=>setTags(old=>({...old,artworkAction:'keep'}))}/>
-        <Action label="Save edited copy" disabled={busy} onPress={()=>void saveTags(chosen[0])}/>
+        <Text style={muted}>Genre code: 0–125. Leave blank to retain existing genre.</Text><Action label="Save edited copy" disabled={busy} onPress={()=>void saveTags(chosen[0])}/>
         <Action label="Close editor" disabled={busy} onPress={()=>setEditing(null)}/>
       </View>}
       </>}

@@ -55,6 +55,11 @@ class KitsuraMediaModule : Module() {
                     require(options.outWidth in 1..4096 && options.outHeight in 1..4096)
                     tag.setAlbumImage(bytes, mime)
                 }
+                tags["genreCode"]?.takeIf { it.isNotBlank() }?.let {
+                    val genre = it.toIntOrNull() ?: error("Invalid genre code")
+                    require(genre in 0..125)
+                    tag.genre = genre
+                }
                 mp3.id3v2Tag = tag
                 mp3.save(output.absolutePath)
                 Uri.fromFile(output).toString()
