@@ -8,6 +8,39 @@ import expo.modules.kotlin.modules.ModuleDefinition
 class KitsuraMediaModule : Module() {
     override fun definition() = ModuleDefinition {
         Name("KitsuraMedia")
+        AsyncFunction("editFlacCopy") { uri: String, tags: Map<String, String> ->
+            val context = appContext.reactContext
+                ?: error("Context unavailable")
+            val source = Uri.parse(uri)
+            require(source.scheme == "content" || source.scheme == "file")
+
+            val output = java.io.File.createTempFile(
+                "kitsura-edited-", ".flac", context.cacheDir)
+
+            try {
+                context.contentResolver.openInputStream(source)?.use { input ->
+                    output.outputStream().use { input.copyTo(it) }
+                } ?: error("Cannot read source")
+
+                val allowed = setOf("title", "artist", "album",
+                    "albumArtist", "genre", "year", "track", "disc")
+
+                val fields = org.json.JSONArray()
+                tags.filterKeys { it in allowed }.forEach { (key, value) ->
+                    fields.put(org.json.JSONArray().put(key).put(value))
+                }
+
+                val result = KitsuraFlacNative.edit(
+                    output.absolutePath, fields.toString()
+                ) ?: error("Native metadata engine unavailable")
+
+                check(result.isEmpty()) { result }
+                Uri.fromFile(output).toString()
+            } catch (e: Throwable) {
+                output.delete()
+                throw e
+            }
+        }
         AsyncFunction("editMp3Copy") { uri: String, tags: Map<String, String> ->
             val context = appContext.reactContext
                 ?: error("Context unavailable")
