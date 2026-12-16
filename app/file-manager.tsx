@@ -9,6 +9,7 @@ const media = requireOptionalNativeModule<{
   inspect(uri:string):Promise<Record<string,string|null>>;
   readArtwork(uri:string):Promise<string|null>;
   editMp3Copy(uri:string,tags:Record<string,string>):Promise<string>;
+  editFlacCopy(uri:string,tags:Record<string,string>):Promise<string>;
 }>('KitsuraMedia');
 
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -90,7 +91,7 @@ export default function FileManager() {
         values.originalArtwork=(await media.readArtwork(uri))??'';
       } catch {}
       setTags(values);setEditing(uri);
-    } catch {Alert.alert('Unable to read MP3 tags');}
+    } catch {Alert.alert('Unable to read media tags');}
     finally {lock.current=false;setBusy(false);}
   }
 
@@ -101,9 +102,14 @@ export default function FileManager() {
     try {
       let dest:Directory;
       try {dest=await Directory.pickDirectoryAsync();}catch{return;}
-      const name=file.name.replace(/\\.mp3$/i,'')+'-edited.mp3';
+      const flac=file.name.toLowerCase().endsWith('.flac');
+      const ext=flac?'flac':'mp3';
+      const name=file.name.slice(0,-(ext.length+1))+'-edited.'+ext;
       assertVacant(dest.list().map(f=>f.name),[name]);
-      temp=new File(await media.editMp3Copy(file.uri,tags));
+      const fields=Object.fromEntries(tagFields.map(key=>[key,tags[key]??'']));
+      temp=new File(flac
+        ? await media.editFlacCopy(file.uri,fields)
+        : await media.editMp3Copy(file.uri,tags));
       assertVacant(dest.list().map(f=>f.name),[name]);
       temp.rename(name);
       await temp.copy(dest,{overwrite:false});
@@ -249,8 +255,8 @@ export default function FileManager() {
       <Action label={numbering?'Numbering: On':'Numbering: Off'} disabled={busy} onPress={()=>setNumbering(v=>!v)}/>
       <Action label={'Case: '+casing} disabled={busy} onPress={()=>setCasing(v=>v==='Original'?'Uppercase':v==='Uppercase'?'Lowercase':'Original')}/>
       <Text style={muted}>Changing extensions does not convert file formats.</Text>
-      {chosen.length===1&&<><TextInput editable={!busy} value={newName} onChangeText={setNewName} placeholder="Full new filename (include extension)" placeholderTextColor="#83C8FF" style={{...text,padding:10,backgroundColor:'#07121F'}}/>{chosen[0].name.toLowerCase().endsWith('.mp3')&&<>
-      <Action label="Edit MP3 tags" disabled={busy||!media} onPress={()=>void loadTags(chosen[0].uri)}/>
+      {chosen.length===1&&<><TextInput editable={!busy} value={newName} onChangeText={setNewName} placeholder="Full new filename (include extension)" placeholderTextColor="#83C8FF" style={{...text,padding:10,backgroundColor:'#07121F'}}/>{['mp3','flac'].some(ext=>chosen[0].name.toLowerCase().endsWith('.'+ext))&&<>
+      <Action label="Edit media tags" disabled={busy||!media} onPress={()=>void loadTags(chosen[0].uri)}/>
       {editing===chosen[0].uri&&<View style={{gap:8}}>
         {tagFields.map(key=><TextInput key={key} editable={!busy} value={tags[key]??''} onChangeText={v=>setTags(old=>({...old,[key]:v}))} placeholder={key} placeholderTextColor="#83C8FF" style={{...text,padding:10,backgroundColor:'#07121F'}}/>)}
         <Text style={muted}>Album artwork</Text>
@@ -269,10 +275,12 @@ export default function FileManager() {
             accessibilityLabel="Original album artwork"
             style={{width:160,height:160,alignSelf:'center'}}/>
         }
-        <Action label="Choose artwork" disabled={busy} onPress={()=>void pickArtwork()}/>
+        {!chosen[0].name.toLowerCase().endsWith('.flac')&&<>
+        <Action label="Choose artwork"  disabled={busy} onPress={()=>void pickArtwork()}/>
         <Action label="Remove artwork" disabled={busy} onPress={()=>setTags(old=>({...old,artworkAction:'remove'}))}/>
         <Action label="Keep original artwork" disabled={busy} onPress={()=>setTags(old=>({...old,artworkAction:'keep'}))}/>
-        <Text style={muted}>Disc: 1 or 1/2. Genre description takes precedence over numeric genre code.</Text><Action label="Save edited copy" disabled={busy} onPress={()=>void saveTags(chosen[0])}/>
+        <Text style={muted}>Disc: 1 or 1/2. Genre description takes precedence over numeric genre code.</Text></>}
+        <Action label="Save edited copy" disabled={busy} onPress={()=>void saveTags(chosen[0])}/>
         <Action label="Close editor" disabled={busy} onPress={()=>setEditing(null)}/>
       </View>}
       </>}
