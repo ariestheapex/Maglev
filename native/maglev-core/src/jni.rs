@@ -1048,3 +1048,35 @@ pub extern "system" fn Java_com_maglev_engine_NativeCore_nativeSortPreview(
     };
     reply(&mut env, &out)
 }
+
+
+#[no_mangle]
+pub extern "system" fn Java_com_maglev_engine_media_KitsuraFlacNative_edit(
+    mut env: JNIEnv,
+    _class: JClass,
+    path: jni::objects::JString,
+    fields: jni::objects::JString,
+) -> jstring {
+    let result = std::panic::catch_unwind(
+        std::panic::AssertUnwindSafe(|| -> Result<(), String> {
+            let path: String = env.get_string(&path)
+                .map_err(|e| e.to_string())?.into();
+            let json: String = env.get_string(&fields)
+                .map_err(|e| e.to_string())?.into();
+            let values: Vec<(String,String)> =
+                serde_json::from_str(&json)
+                    .map_err(|e| e.to_string())?;
+            crate::flac_tags::edit_flac(
+                std::path::Path::new(&path), &values
+            ).map_err(|e| e.to_string())
+        })
+    );
+    let response = match result {
+        Ok(Ok(())) => String::new(),
+        Ok(Err(e)) => e,
+        Err(_) => "FLAC metadata engine failed".to_string(),
+    };
+    env.new_string(response)
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
