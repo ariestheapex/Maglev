@@ -22,7 +22,33 @@ pub fn edit_flac(
     let tag = audio.tag_mut(TagType::VorbisComments)
         .ok_or("Missing FLAC tag")?;
 
+    use lofty::picture::{Picture, PictureType, MimeType};
+
     for (key, value) in fields {
+        if key == "artworkRemove" {
+            tag.remove_picture_type(PictureType::CoverFront);
+            continue;
+        }
+
+        if key == "artworkPath" {
+            let mut image = std::fs::File::open(value)?;
+            if image.metadata()?.len() > 5 * 1024 * 1024 {
+                return Err("Artwork exceeds 5 MB".into());
+            }
+
+            let mut picture = Picture::from_reader(&mut image)?;
+
+            if !matches!(picture.mime_type(),
+                Some(MimeType::Jpeg) | Some(MimeType::Png)) {
+                return Err("Unsupported artwork format".into());
+            }
+
+            picture.set_pic_type(PictureType::CoverFront);
+            tag.remove_picture_type(PictureType::CoverFront);
+            tag.push_picture(picture);
+            continue;
+        }
+
         let field = match key.as_str() {
             "title" => ItemKey::TrackTitle,
             "artist" => ItemKey::TrackArtist,
