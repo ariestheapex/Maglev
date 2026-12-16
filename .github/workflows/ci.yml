@@ -14,7 +14,7 @@ on:
   # Pull requests (forks included) and every other branch build com.maglev.pr ("Maglev PR", plugins/withPrBuild.js),
   # which installs next to the real app. A pull request into main builds com.maglev so main can re-sign its bytes.
   push:
-    branches: [main, dev]
+    branches: [main, dev, kitsura-v0.2.0]
     paths-ignore: ['**/*.md', 'docs/**', 'screens/**', 'LICENSE']
   pull_request:
   workflow_dispatch:
@@ -244,7 +244,7 @@ jobs:
       ref: ${{ github.event_name == 'schedule' && 'dev' || '' }}
       # Pushes to dev and main, pull requests into main and the nightly run build all three ABIs; com.maglev.pr builds
       # (pull requests into dev and other branches, runs by hand) build arm64 only. Same rule as MAGLEV_ABIS in `apk`.
-      abis: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.base_ref == 'main') && 'arm64-v8a,armeabi-v7a,x86_64' || 'arm64-v8a' }}
+      abis: ${{ ((github.event_name == 'push' && github.ref != 'refs/heads/kitsura-v0.2.0') || github.event_name == 'schedule' || github.base_ref == 'main') && 'arm64-v8a,armeabi-v7a,x86_64' || 'arm64-v8a' }}
 
   apk:
     name: Build APK
@@ -259,7 +259,7 @@ jobs:
       # universal APK (plugins/withAbiSplits.js). Pushes to dev and main, pull requests into main and the nightly run
       # build all three plus the universal APK: main reuses a pull request's set when nothing changed (job reuse), and
       # release-apk.yml reuses main's `apks` artifact (app-{universal,arm64-v8a,armeabi-v7a,x86_64}-release.apk).
-      MAGLEV_ABIS: ${{ (github.event_name == 'push' || github.event_name == 'schedule' || github.base_ref == 'main') && 'arm64-v8a,armeabi-v7a,x86_64' || 'arm64-v8a' }}
+      MAGLEV_ABIS: ${{ ((github.event_name == 'push' && github.ref != 'refs/heads/kitsura-v0.2.0') || github.event_name == 'schedule' || github.base_ref == 'main') && 'arm64-v8a,armeabi-v7a,x86_64' || 'arm64-v8a' }}
       # "release" (com.maglev) for pushes to main and dev, which the job `sign` re-signs, and for pull requests into
       # main, which main re-signs. "pr" (com.maglev.pr) for everything else.
       MAGLEV_APP_VARIANT: ${{ ((github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')) || (github.event_name == 'pull_request' && github.base_ref == 'main')) && 'release' || 'pr' }}
