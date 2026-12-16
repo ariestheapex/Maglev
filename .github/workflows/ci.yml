@@ -365,6 +365,15 @@ jobs:
       - name: Prebuild Android project
         run: npx expo prebuild --platform android --clean
 
+      - name: Stage Kitsura download engines
+        run: |
+          if ! python3 scripts/stage-kitsura-aria2.py --stage; then
+            echo "::warning::aria2 staging failed"
+          fi
+          if ! python3 scripts/fetch-kitsura-nzbget.py --stage arm64-v8a; then
+            echo "::warning::NZBGet staging failed"
+          fi
+
       - name: Build release APKs
         # Signed with the test key (job env, plugins/withReleaseSigning.js).
         run: |
