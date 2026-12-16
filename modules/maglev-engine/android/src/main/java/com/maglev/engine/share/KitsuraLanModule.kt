@@ -39,6 +39,37 @@ internal object LanAddress {
 
 class KitsuraLanModule : Module() {
     private val gate = Any()
+    private var receiver: LanReceiver? = null
+    private fun receiverTls(key: PrivateKey, cert: X509Certificate): SSLContext {
+        val manager = object : X509KeyManager {
+            override fun getClientAliases(keyType: String?, issuers: Array<out Principal>?): Array<String>? = null
+            override fun chooseClientAlias(keyType: Array<out String>?, issuers: Array<out Principal>?, socket: Socket?): String? = null
+            override fun getServerAliases(keyType: String?, issuers: Array<out Principal>?): Array<String>? = if (keyType == "RSA" || keyType == "RSASSA-PSS") arrayOf(alias) else null
+            override fun chooseServerAlias(keyType: String?, issuers: Array<out Principal>?, socket: Socket?): String? = if (keyType == "RSA" || keyType == "RSASSA-PSS") alias else null
+            override fun getCertificateChain(requested: String?): Array<X509Certificate>? = if (requested == alias) arrayOf(cert) else null
+            override fun getPrivateKey(requested: String?): PrivateKey? = if (requested == alias) key else null
+        }
+        return SSLContext.getInstance("TLS").apply { init(arrayOf(manager), null, null) }
+    }
+    private fun startReceiver(raw: String): String {
+        val context = appContext.reactContext ?: error("Context unavailable")
+        val host = LanAddress.host(raw)
+        require(host in LanDiscovery.addresses()) { "Address is not assigned to this device" }
+        val previous = receiver
+        if (previous != null) {
+            val state = JSONObject(previous.snapshot()).getString("state")
+            check(state !in setOf("complete", "listening", "receiving")) { "Finish or clear the previous session" }
+            previous.stop()
+        }
+        val (key, cert) = identity()
+        val info = JSONObject().put("alias", "Kitsura").put("version", "2.0").put("deviceModel", "Android")
+            .put("deviceType", "mobile").put("fingerprint", fingerprint(cert)).put("port", 53317).put("protocol", "https").put("download", false)
+        val next = LanReceiver(File(context.cacheDir, "kitsura-incoming"), host, info, receiverTls(key, cert))
+        receiver = next
+        next.start()
+        LanDiscovery.announce(info, host)
+        return next.snapshot()
+    }
     private val alias = "kitsura-lan-client-v1"
     private val limit = 2L * 1024 * 1024 * 1024
     private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it.toInt() and 255) }
@@ -175,6 +206,15 @@ class KitsuraLanModule : Module() {
 
     override fun definition() = ModuleDefinition {
         Name("KitsuraLan")
+        AsyncFunction("localAddresses") { LanDiscovery.addresses() }
+        AsyncFunction("discover") {
+            LanDiscovery.listen(appContext.reactContext ?: error("Context unavailable"))
+        }
+        AsyncFunction("receiveStart") { host: String -> synchronized(gate) { startReceiver(host) } }
+        AsyncFunction("receiveStatus") { synchronized(gate) { receiver?.snapshot() ?: "{\"state\":\"idle\"}" } }
+        AsyncFunction("receiveStop") { synchronized(gate) { receiver?.stop(); true } }
+        AsyncFunction("receiveClear") { synchronized(gate) { val old=checkNotNull(receiver); check(old.clear()); receiver=null; true } }
+        OnDestroy { synchronized(gate) { receiver?.stop() } }
         AsyncFunction("send") { address: String, port: Int, fingerprint: String, pin: String, files: String ->
             synchronized(gate) { send(address, port, fingerprint, pin, files) }
         }

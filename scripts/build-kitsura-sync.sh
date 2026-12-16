@@ -23,5 +23,5 @@ build() (
 )
 failed=0
 build syncthing syncthing/syncthing v2.2.0 ./cmd/syncthing || failed=1
-build rclone rclone/rclone v1.75.2 . || failed=1
+build rclone rclone/rclone v1.76.1 . || failed=1
 exit "$failed"

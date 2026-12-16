@@ -5,6 +5,7 @@ import { requireOptionalNativeModule } from 'expo-modules-core';
 
 const lan = requireOptionalNativeModule<{
   send(address:string,port:number,fingerprint:string,pin:string,files:string):Promise<string>;
+  discover():Promise<string>;
 }>('KitsuraLan');
 const muted={color:'#83C8FF'};
 const field={color:'#F0F8FF',padding:10,borderColor:'#124B80',borderWidth:1};
@@ -14,6 +15,13 @@ export function LanSender({selected,busy,setBusy,lock}:{selected:File[];busy:boo
   const [port,setPort]=useState('53317');
   const [fingerprint,setFingerprint]=useState('');
   const [pin,setPin]=useState('');
+  const [peers,setPeers]=useState<{address:string;port:number;alias:string;fingerprint:string}[]>([]);
+  async function discover(){
+    if(!lan||lock.current)return;lock.current=true;setBusy(true);
+    try{const found=JSON.parse(await lan.discover());setPeers(found);if(!found.length)Alert.alert('No announcement heard','Refresh discovery or reopen LocalSend on the other device, then try again. Manual entry is still available.');}
+    catch{Alert.alert('Discovery unavailable','Check Wi-Fi and local network permissions.');}
+    finally{lock.current=false;setBusy(false);}
+  }
   async function send() {
     if(!lan||lock.current||!selected.length)return;
     const number=Number(port);
@@ -32,7 +40,9 @@ export function LanSender({selected,busy,setBusy,lock}:{selected:File[];busy:boo
   return <View style={{gap:8}}>
     <Pressable accessibilityRole="button" disabled={busy} onPress={()=>setOpen(v=>!v)} style={{padding:10,borderColor:'#124B80',borderWidth:1}}><Text style={{color:'#00D9FF'}}>{open?'Close direct LAN sender':'Direct LAN sender (experimental)'}</Text></Pressable>
     {open&&<>
-      <Text style={muted}>Send to a LocalSend v2 HTTPS receiver on your private network. Keep Kitsura open and accept on the receiver. Verify the receiver certificate separately; no automatic discovery or receiving yet.</Text>
+      <Text style={muted}>Send to a LocalSend v2 HTTPS receiver on your private network. Keep Kitsura open and accept on the receiver. Verify the receiver certificate separately. Discovery listens for announcements; it does not authenticate peers.</Text>
+      <Pressable disabled={busy} accessibilityRole="button" onPress={()=>void discover()} style={{padding:10,borderColor:'#124B80',borderWidth:1}}><Text style={{color:'#00D9FF'}}>Listen for nearby LocalSend devices</Text></Pressable>
+      {peers.map(peer=><View key={peer.address+':'+peer.port} style={{gap:4}}><Pressable disabled={busy} onPress={()=>{setAddress(peer.address);setPort(String(peer.port));setFingerprint('');}} style={{padding:8,borderWidth:1,borderColor:'#124B80'}}><Text style={{color:'#F0F8FF'}}>{peer.alias} · {peer.address}:{peer.port}</Text></Pressable><Text selectable style={muted}>Unverified announced fingerprint: {peer.fingerprint}</Text></View>)}
       <TextInput editable={!busy} value={address} onChangeText={setAddress} autoCorrect={false} autoCapitalize="none" placeholder="Receiver IPv4 address" placeholderTextColor="#83C8FF" style={field}/>
       <TextInput editable={!busy} value={port} onChangeText={setPort} keyboardType="number-pad" placeholder="Receiver port" placeholderTextColor="#83C8FF" style={field}/>
       <TextInput editable={!busy} value={fingerprint} onChangeText={setFingerprint} autoCorrect={false} autoCapitalize="none" placeholder="Verified SHA-256 certificate fingerprint" placeholderTextColor="#83C8FF" style={field}/>
