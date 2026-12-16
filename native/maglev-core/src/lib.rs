@@ -38,3 +38,5 @@ pub use engine::MaglevEngine;
 pub use error::{EngineError, ErrorCode};
 
 pub mod flac_tags;
+
+pub mod archive_inspect;
