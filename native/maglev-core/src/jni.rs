@@ -1080,3 +1080,84 @@ pub extern "system" fn Java_com_maglev_engine_media_KitsuraFlacNative_edit(
         .map(|s| s.into_raw())
         .unwrap_or(std::ptr::null_mut())
 }
+
+
+#[no_mangle]
+pub extern "system" fn Java_com_maglev_engine_archive_KitsuraArchiveNative_execute(
+    mut env: JNIEnv,
+    _class: JClass,
+    request: jni::objects::JString,
+) -> jstring {
+    let result = std::panic::catch_unwind(
+        std::panic::AssertUnwindSafe(|| -> Result<serde_json::Value, String> {
+            let raw: String = env.get_string(&request)
+                .map_err(|e| e.to_string())?.into();
+            let args: serde_json::Value =
+                serde_json::from_str(&raw)
+                    .map_err(|e| e.to_string())?;
+
+            let source = std::path::Path::new(
+                args["source"].as_str().ok_or("Missing source")?
+            );
+            let dest = std::path::Path::new(
+                args["destination"].as_str().unwrap_or("")
+            );
+            let password = args["password"].as_str().unwrap_or("");
+            let format = args["format"].as_str().ok_or("Missing format")?;
+            let operation = args["operation"].as_str().ok_or("Missing operation")?;
+
+            if format == "zip" && !password.is_empty() {
+                return Err("Encrypted ZIP is not supported yet".into());
+            }
+
+            if operation != "inspect" && dest.as_os_str().is_empty() {
+                return Err("Missing destination".into());
+            }
+
+            match (format, operation) {
+                ("7z", "inspect") =>
+                    crate::archive_inspect::inspect_archive(source, password),
+                ("zip", "inspect") =>
+                    crate::archive_zip::inspect_zip(source)
+                        .map_err(|e| e.to_string()),
+                ("7z", "extract") => {
+                    crate::archive_extract::extract_archive(source, dest, password)
+                        .map_err(|e| e.to_string())?;
+                    Ok(serde_json::json!({}))
+                },
+                ("7z", "compress") => {
+                    crate::archive_compress::compress_archive(source, dest, password)
+                        .map_err(|e| e.to_string())?;
+                    Ok(serde_json::json!({}))
+                },
+                ("zip", "extract") => {
+                    crate::archive_zip::extract_zip(source, dest)
+                        .map_err(|e| e.to_string())?;
+                    Ok(serde_json::json!({}))
+                },
+                ("zip", "compress") => {
+                    crate::archive_zip::compress_zip(source, dest)
+                        .map_err(|e| e.to_string())?;
+                    Ok(serde_json::json!({}))
+                },
+                _ => Err("Unsupported archive operation".into())
+            }
+        })
+    );
+
+    let response = match result {
+        Ok(Ok(data)) => serde_json::json!({
+            "ok": true, "data": data
+        }),
+        Ok(Err(error)) => serde_json::json!({
+            "ok": false, "error": error
+        }),
+        Err(_) => serde_json::json!({
+            "ok": false, "error": "Archive engine failed"
+        }),
+    };
+
+    env.new_string(response.to_string())
+        .map(|s| s.into_raw())
+        .unwrap_or(std::ptr::null_mut())
+}
