@@ -49,7 +49,7 @@ object YtDlpRelease {
         }
         val resolved = URL(URL(LATEST_SUMS), location).toString()
         val tag = Regex("""/releases/download/([^/]+)/SHA2-256SUMS$""").find(resolved)?.groupValues?.get(1)
-        if (tag == null || !TAG_OK.matches(tag)) throw ReleaseException("HTTP", "GitHub named a release Maglev can't read.")
+        if (tag == null || !TAG_OK.matches(tag)) throw ReleaseException("HTTP", "GitHub named a release Kitsura can't read.")
         val text = readText("$TAG_BASE$tag/SHA2-256SUMS", MAX_SUMS_BYTES)
         val sum = text.lineSequence().map { it.trim() }.mapNotNull { SUM_LINE.find(it)?.groupValues?.get(1) }.firstOrNull()
             ?: throw ReleaseException("NO_FILE", "The newest release has no yt-dlp file.")
@@ -61,7 +61,7 @@ object YtDlpRelease {
      * published sum before anything runs it. Throws [ReleaseException] (NETWORK, HTTP, TOO_BIG, NO_SPACE).
      */
     fun download(tag: String, to: File): String {
-        if (!TAG_OK.matches(tag)) throw ReleaseException("HTTP", "GitHub named a release Maglev can't read.")
+        if (!TAG_OK.matches(tag)) throw ReleaseException("HTTP", "GitHub named a release Kitsura can't read.")
         val conn = open("$TAG_BASE$tag/yt-dlp", follow = true)
         try {
             val code = conn.responseCode

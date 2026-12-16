@@ -24,7 +24,7 @@ object TorrentFetcher {
                 connectTimeout = TIMEOUT_MS
                 readTimeout = TIMEOUT_MS
                 instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "Maglev")
+                setRequestProperty("User-Agent", "Kitsura")
             }
             val code = conn.responseCode
             if (code !in 200..299) return null to Json.failure("NETWORK", "The server answered with error $code.")

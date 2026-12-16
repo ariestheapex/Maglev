@@ -66,11 +66,11 @@ export const mediaMenuCopy = {
   copyVideoAddress: 'Copy video address',
   showFound: 'Show files found on this page',
   linkOptions: 'Link options',
-  imageInline: "This image is part of the page, so Maglev can't save it from here.",
+  imageInline: "This image is part of the page, so Kitsura can't save it from here.",
   downloadPageVideo: 'Download this video',
-  videoBlob: "This video plays in a way Maglev can't save directly. Try the files found on this page.",
-  videoInline: "This video is part of the page, so Maglev can't save it from here.",
-  videoNone: 'This video has no address Maglev can save.',
+  videoBlob: "This video plays in a way Kitsura can't save directly. Try the files found on this page.",
+  videoInline: "This video is part of the page, so Kitsura can't save it from here.",
+  videoNone: 'This video has no address Kitsura can save.',
 } as const;
 
 const MAX_URL = 4096;

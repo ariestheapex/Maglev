@@ -1,13 +1,11 @@
 {
   "expo": {
-    "extra": {
-      "homepage": "https://harshdayal.dev/maglev"
-    },
+    "extra": {},
     "name": "Kitsura",
     "slug": "kitsura",
     "version": "0.2.0",
     "orientation": "portrait",
-    "icon": "./assets/kitsura-icon.png",
+    "icon": "./assets/kitsura-launcher.png",
     "scheme": "kitsura",
     "userInterfaceStyle": "dark",
     "newArchEnabled": true,
@@ -106,8 +104,13 @@
           ]
         }
       ],
-      "versionCode": 200,
-      "icon": "./assets/kitsura-icon.png"
+      "versionCode": 201,
+      "icon": "./assets/kitsura-launcher.png",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/kitsura-adaptive.png",
+        "monochromeImage": "./assets/kitsura-adaptive-mono.png",
+        "backgroundColor": "#07121F"
+      }
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -118,12 +121,12 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/kitsura-icon.png",
-          "imageWidth": 160,
+          "image": "./assets/kitsura-mark.png",
+          "imageWidth": 180,
           "resizeMode": "contain",
           "backgroundColor": "#07121F",
           "dark": {
-            "image": "./assets/kitsura-icon.png",
+            "image": "./assets/kitsura-mark.png",
             "backgroundColor": "#07121F"
           }
         }

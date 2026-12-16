@@ -363,7 +363,7 @@ export class MaglevEngineBridge implements MaglevEngineApi {
   private async fallbackOrFail(reason: string, config: NativeConfig): Promise<EngineResult> {
     const sim = simulatorIfAllowed();
     if (sim) {
-      console.warn(`[Maglev] ${reason} Falling back to the simulator engine.`);
+      console.warn(`[Kitsura] ${reason} Falling back to the simulator engine.`);
       this.bind(sim, false);
       await sim.init(config);
       return this.markReady('Simulator engine (no real transfers).', true);
@@ -690,7 +690,7 @@ export class MaglevEngineBridge implements MaglevEngineApi {
   ): Promise<EngineResult<{ url: string; userAgent: string }>> {
     if (NativeModule) return this.callNative('resolveFreshStreamLink', frameUrl, foundUrl, userAgent, options.cookie ?? null, options.referer ?? null, timeoutMs);
     const sim = simulatorIfAllowed();
-    if (!sim) return Promise.resolve(unavailable("Maglev can't read that page here.", 'NOT_FOUND') as EngineResult<{ url: string; userAgent: string }>);
+    if (!sim) return Promise.resolve(unavailable("Kitsura can't read that page here.", 'NOT_FOUND') as EngineResult<{ url: string; userAgent: string }>);
     return sim.resolveFreshStreamLink(frameUrl, foundUrl, userAgent, options, timeoutMs);
   }
   public addDownload(url: string, options: DownloadOptions = {}): Promise<EngineResult<{ id: string }>> {

@@ -186,7 +186,7 @@ export default function SearchProvidersSettings() {
   return (
     <SettingsPage title="Search sources">
       <Stack.Screen options={{ headerShown: false }} />
-      <Caption>Maglev asks every source you turn on at the same time. Open a source to set which one wins when two return the same torrent.</Caption>
+      <Caption>Kitsura asks every source you turn on at the same time. Open a source to set which one wins when two return the same torrent.</Caption>
 
       {checkList.length > 0 ? (
         <View style={styles.section}>
@@ -347,7 +347,7 @@ export default function SearchProvidersSettings() {
         </Card>
       </View>
 
-      <Caption>Maglev doesn't host or index anything. Sources are third-party websites; you're responsible for what you download.</Caption>
+      <Caption>Kitsura doesn't host or index anything. Sources are third-party websites; you're responsible for what you download.</Caption>
 
       <ProviderSheet
         provider={open}

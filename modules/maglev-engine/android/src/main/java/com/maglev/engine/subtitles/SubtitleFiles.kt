@@ -121,7 +121,7 @@ object SubtitleFiles {
     private fun saveSaf(context: Context, videoUri: Uri, fileName: String, data: ByteArray, replace: Boolean): String {
         val resolver = context.contentResolver
         val parentId = parentDocumentId(context, videoUri)
-            ?: throw SubtitleException("CANT_WRITE", "Maglev can't find the video's folder")
+            ?: throw SubtitleException("CANT_WRITE", "Kitsura can't find the video's folder")
         val parentUri = DocumentsContract.buildDocumentUriUsingTree(videoUri, parentId)
         val existing = findChild(context, videoUri, parentId, fileName)
         if (existing != null && !replace) throw SubtitleException("NAME_TAKEN", "A file with this name already exists")
@@ -130,7 +130,7 @@ object SubtitleFiles {
 
     private fun writeDocument(context: Context, uri: Uri, data: ByteArray) {
         try {
-            val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw SubtitleException("CANT_WRITE", "Maglev can't write the subtitle file")
+            val out = context.contentResolver.openOutputStream(uri, "wt") ?: throw SubtitleException("CANT_WRITE", "Kitsura can't write the subtitle file")
             out.use { it.write(data) }
         } catch (e: SubtitleException) {
             throw e
@@ -146,7 +146,7 @@ object SubtitleFiles {
     /** A new document: the name was free. Any failure removes the document we made (and only that one). */
     private fun createSaf(context: Context, parentUri: Uri, fileName: String, data: ByteArray): String {
         val target: Uri = DocumentsContract.createDocument(context.contentResolver, parentUri, "application/octet-stream", fileName)
-            ?: throw SubtitleException("CANT_WRITE", "Maglev can't create the subtitle file")
+            ?: throw SubtitleException("CANT_WRITE", "Kitsura can't create the subtitle file")
         fun fail(e: SubtitleException): Nothing {
             deleteQuietly(context, target)
             throw e
@@ -172,7 +172,7 @@ object SubtitleFiles {
     private fun replaceSaf(context: Context, parentUri: Uri, existing: Uri, fileName: String, data: ByteArray): String {
         val resolver = context.contentResolver
         val tmp: Uri = DocumentsContract.createDocument(resolver, parentUri, "application/octet-stream", tempName(fileName))
-            ?: throw SubtitleException("CANT_WRITE", "Maglev can't create the subtitle file")
+            ?: throw SubtitleException("CANT_WRITE", "Kitsura can't create the subtitle file")
         try {
             writeDocument(context, tmp, data)
             if (!sizeOk(queryNameSize(context, tmp).second, data.size)) throw SubtitleException("VERIFY_FAILED", "The saved subtitle did not check out")
@@ -227,7 +227,7 @@ object SubtitleFiles {
         if (placed == null) {
             deleteQuietly(context, tmp)
             restore()
-            throw SubtitleException("CANT_WRITE", "Maglev can't write the subtitle file")
+            throw SubtitleException("CANT_WRITE", "Kitsura can't write the subtitle file")
         }
         val (name, size) = queryNameSize(context, placed)
         if (name != fileName || !sizeOk(size, data.size)) {
@@ -304,7 +304,7 @@ object SubtitleFiles {
             }
             t = t.cause
         }
-        return SubtitleException("CANT_WRITE", e.message ?: "Maglev can't write the subtitle file")
+        return SubtitleException("CANT_WRITE", e.message ?: "Kitsura can't write the subtitle file")
     }
 
     // endregion

@@ -116,7 +116,7 @@ export function recordCrash(
 /** Plain-text report the user can paste into an issue. Already redacted when recorded; redacted again to be safe. */
 export function formatReport(entries: CrashEntry[], env: CrashEnv = envProvider()): string {
   const head = [
-    'Maglev crash report',
+    'Kitsura crash report',
     `App version: ${env.appVersion}`,
     `Android: ${env.androidVersion}`,
     `Device: ${env.deviceModel}`,

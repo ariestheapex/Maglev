@@ -6,6 +6,7 @@ import { TAB_BAR_HEIGHT, useTabBarStyle } from '../../components/tabBarStyle';
 import { haptic } from '../../constants/haptics';
 import { PixelIcon, PixelIconName } from '../../components/PixelIcon';
 import { TabGlyph, useTabMove } from '../../components/tabs/TabGlyph';
+import { ModernTabIcon } from '../../components/tabs/ModernTabIcon';
 import { TAB_GLYPHS, type TabGlyphName } from '../../components/tabs/tabGlyphs';
 import { visibleTabs, type TabId } from '../../components/tabs/tabPrefs';
 import { useTabPrefs } from '../../components/tabs/tabPrefsStore';
@@ -53,7 +54,8 @@ function TabButton({
   onPressOut,
   ...rest
 }: TabButtonProps) {
-  const { colors } = useTheme();
+  const { colors, fontStyle } = useTheme();
+  const retro = fontStyle === 'retro';
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const reduce = useReduceMotion();
   const focused = rest['aria-selected'] === true;
@@ -95,14 +97,18 @@ function TabButton({
         <Animated.View style={[styles.pill, { opacity: focus, transform: [{ scaleX: anim.pillScaleX }] }]} />
         <View style={styles.glyph}>
           <Animated.View style={{ opacity: anim.off }}>
-            {hasGlyph ? (
+            {!retro ? (
+              <ModernTabIcon name={icon} color={colors.textMuted} size={ICON} />
+            ) : hasGlyph ? (
               <TabGlyph name={icon as TabGlyphName} color={colors.textMuted} progress={move} />
             ) : (
               <PixelIcon name={icon as PixelIconName} size={ICON} color={colors.textMuted} />
             )}
           </Animated.View>
           <Animated.View style={[StyleSheet.absoluteFill, { opacity: focus }]}>
-            {hasGlyph ? (
+            {!retro ? (
+              <ModernTabIcon name={icon} color={colors.accentText} size={ICON} />
+            ) : hasGlyph ? (
               <TabGlyph name={icon as TabGlyphName} color={colors.accentText} progress={move} />
             ) : (
               <PixelIcon name={icon as PixelIconName} size={ICON} color={colors.accentText} />

@@ -191,14 +191,14 @@ class MaglevTorrentService : Service() {
         if (active) {
             if (wakeLock == null) {
                 val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Maglev:transfer").apply { setReferenceCounted(false) }
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Kitsura:transfer").apply { setReferenceCounted(false) }
             }
             // API 34+ remaps WIFI_MODE_FULL_HIGH_PERF to LOW_LATENCY, which only works with the screen on and the app in
             // front, and can lower throughput. A background transfer gains nothing from it, so no Wi-Fi lock there.
             // https://developer.android.com/reference/android/net/wifi/WifiManager#WIFI_MODE_FULL_LOW_LATENCY
             if (wifiLock == null && Build.VERSION.SDK_INT < 34) {
                 val wm = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-                wifiLock = wm?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Maglev:wifi")?.apply { setReferenceCounted(false) }
+                wifiLock = wm?.createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "Kitsura:wifi")?.apply { setReferenceCounted(false) }
             }
             val stale = now - lockAcquiredAt >= LOCK_REFRESH_MS
             if (wakeLock?.isHeld != true || stale) {

@@ -9,13 +9,13 @@ export const videoSitesCopy = {
   builtIn: 'Still the version that came with the app, which sites refuse. It updates on Wi-Fi, or tap Check now.',
   results: {
     blocked: 'Your network settings block this download right now.',
-    rolledBack: "The newest version didn't run on this phone, so Maglev kept the one that works. It tries again when a newer one is out.",
-    failed: (why: string | null) => (why ? `The last check didn't finish: ${why}` : "The last check didn't finish. Maglev tries again later."),
+    rolledBack: "The newest version didn't run on this phone, so Kitsura kept the one that works. It tries again when a newer one is out.",
+    failed: (why: string | null) => (why ? `The last check didn't finish: ${why}` : "The last check didn't finish. Kitsura tries again later."),
   },
   notices: {
     updated: (version: string | null) => `Updated yt-dlp to ${version ?? 'the newest version'}`,
     current: (version: string | null) => `yt-dlp is up to date${version ? ` (${version})` : ''}`,
-    rolledBack: "The newest yt-dlp didn't run on this phone, so Maglev kept the one that works.",
+    rolledBack: "The newest yt-dlp didn't run on this phone, so Kitsura kept the one that works.",
     blocked: 'Your network settings block this download right now.',
     failed: "Couldn't update yt-dlp. Check your connection.",
   },

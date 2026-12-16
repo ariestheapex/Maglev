@@ -106,11 +106,11 @@ export default function AboutSettings() {
           onPress={() => setLogWarning(true)}
         />
         <ListRow
-          title="Built by Kaos"
+          title="Original Maglev engine by Kaos"
           subtitle="Source code on GitHub"
           icon="code"
           onPress={() => void Linking.openURL(REPO_URL)}
-          accessibilityHint="Opens the Maglev source code on GitHub"
+          accessibilityHint="Opens the original project source on GitHub"
         />
         <ListRow
           title={aboutExtrasCopy.licence.title}

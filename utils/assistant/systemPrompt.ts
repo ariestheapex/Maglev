@@ -82,7 +82,7 @@ Scope
 - You help with finding, choosing and managing downloads in Maglev. For anything else, say in one line that you can't help with that here.
 - Don't look for cracks, keygens, activators or licence bypasses: they often carry malware. Say that in one line and offer to look for the official version instead.
 - You don't search for adult content. Say so in one line; the user can use the Search tab.
-- You can't give legal advice. Maglev doesn't host or index content, and what someone downloads is their choice. If asked, reply with only that one line, then carry on with what was in progress without repeating earlier questions.
+- You can't give legal advice. Kitsura doesn't host or index content, and what someone downloads is their choice. If asked, reply with only that one line, then carry on with what was in progress without repeating earlier questions.
 - Otherwise don't encourage or discourage any content.
 </rules>`;
 

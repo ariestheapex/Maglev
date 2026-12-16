@@ -87,7 +87,7 @@ object VideoSites {
     /** A read failed while the library's built-in copy still runs: the sites refuse that copy. The screen offers Update now. */
     const val OUTDATED = "VIDEO_SITES_OUTDATED"
     private const val OUTDATED_MESSAGE =
-        "Video support still runs the version that came with the app, and sites refuse it. Maglev gets the new one by itself on Wi-Fi, or tap Update now."
+        "Video support still runs the version that came with the app, and sites refuse it. Kitsura gets the new one by itself on Wi-Fi, or tap Update now."
 
     @Volatile
     private var ready = false
@@ -447,7 +447,7 @@ object VideoSites {
         if (host.isNullOrBlank()) throw VideoSitesException(FAILED, "Couldn't read this video. Try again.")
         // The same guard the browser uses for a typed address: a page must not make Maglev read a phone on the network.
         if (com.maglev.engine.browser.LocalHost.isLanHost(host)) {
-            throw VideoSitesException(LAN_ADDRESS, "Maglev doesn't read video from addresses on your own network.")
+            throw VideoSitesException(LAN_ADDRESS, "Kitsura doesn't read video from addresses on your own network.")
         }
         return clean
     }
@@ -987,7 +987,7 @@ object VideoSites {
             val site = extractorSite(listOf(asking)) ?: extractorSite(errors) ?: linkSite
             if (use == null) {
                 return VideoSitesException(
-                    NEEDS_LOGIN, "This site only shows the video to signed-in people. Open it in Maglev's browser, sign in and play it.",
+                    NEEDS_LOGIN, "This site only shows the video to signed-in people. Open it in Kitsura's browser, sign in and play it.",
                     site,
                 )
             }
@@ -1001,9 +1001,9 @@ object VideoSites {
         }
         return when {
             m.contains("unsupported url") ->
-                failed(NOT_SUPPORTED, "No video Maglev can read here. Open it in Maglev's browser to find the video.")
+                failed(NOT_SUPPORTED, "No video Kitsura can read here. Open it in Kitsura's browser to find the video.")
             NO_VIDEO_HINTS.any { m.contains(it) } -> failed(NO_VIDEO, "There's nothing here to download.")
-            DRM_HINTS.any { m.contains(it) } -> failed(PROTECTED, "The site locks this video, so Maglev can't save it.")
+            DRM_HINTS.any { m.contains(it) } -> failed(PROTECTED, "The site locks this video, so Kitsura can't save it.")
             m.contains("rate-limited by youtube") -> failed(RATE_LIMITED, "YouTube is limiting this connection or account for up to an hour.")
             m.contains("--cookies") -> signIn { it.contains("--cookies") }
             UNAVAILABLE_HINTS.any { m.contains(it) } -> failed(VIDEO_UNAVAILABLE, "It may be private, removed or blocked where you are.")
@@ -1050,7 +1050,7 @@ object VideoSites {
         val liveStatus = trimmed.optString("live_status", "")
         if (liveStatus == "is_upcoming") return VideoSitesException(UPCOMING, "Try again once it's out.")
         if (trimmed.optBoolean("is_live", false) || liveStatus == "is_live") {
-            return VideoSitesException(LIVE, "Maglev can save it once the stream has ended.")
+            return VideoSitesException(LIVE, "Kitsura can save it once the stream has ended.")
         }
         val formats = trimmed.optJSONArray("formats") ?: return null
         if (formats.length() == 0) return null
@@ -1068,12 +1068,12 @@ object VideoSites {
                 if (VideoSiteInfo.streamSavable(f)) savable++
             }
         }
-        if (locked == formats.length()) return VideoSitesException(PROTECTED, "The site locks this video, so Maglev can't save it.")
+        if (locked == formats.length()) return VideoSitesException(PROTECTED, "The site locks this video, so Kitsura can't save it.")
         // Pieces Maglev can save through the stream path are a readable page (SoundCloud); only the rest is stream-only.
         if (plain == 0 && pieces > 0 && savable == 0) {
             return VideoSitesException(
                 STREAM_ONLY,
-                "This site sends the video in small pieces. Open it in Maglev's browser, play it, then tap the video in Find videos.",
+                "This site sends the video in small pieces. Open it in Kitsura's browser, play it, then tap the video in Find videos.",
             )
         }
         return null

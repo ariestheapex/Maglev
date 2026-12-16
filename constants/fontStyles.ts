@@ -33,7 +33,7 @@ const N = FONT_NAMES;
 
 export const fontFamilies: Record<FontStyleName, Record<FontSlot, string>> = {
   clean: {
-    brand: N.silkscreen,
+    brand: N.interBold,
     heading: N.interBold,
     mono: N.interMedium,
     monoBold: N.interSemiBold,
@@ -49,7 +49,7 @@ export const fontFamilies: Record<FontStyleName, Record<FontSlot, string>> = {
     bodyStrong: N.interSemiBold,
   },
   mono: {
-    brand: N.silkscreen,
+    brand: N.spaceMonoBold,
     heading: N.spaceMonoBold,
     mono: N.spaceMono,
     monoBold: N.spaceMonoBold,

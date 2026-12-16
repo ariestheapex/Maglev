@@ -60,7 +60,7 @@ object StorageManager {
         }
         val fallbackDir = File(
             context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir,
-            "Maglev",
+            "Kitsura",
         )
         fallbackDir.mkdirs()
         return fallbackDir to true

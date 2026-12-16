@@ -102,7 +102,7 @@ object ErrorNotice {
     /** Plain-English message for an error code. */
     fun message(code: String?): String = when (code) {
         "DISK_FULL" -> "Storage full."
-        "PERMISSION" -> "Maglev can't write to this folder."
+        "PERMISSION" -> "Kitsura can't write to this folder."
         "FILES_MISSING" -> "Some files are missing."
         "NETWORK" -> "Can't reach anyone right now."
         else -> "Something went wrong."

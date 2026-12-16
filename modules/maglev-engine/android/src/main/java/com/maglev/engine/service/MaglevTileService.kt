@@ -65,7 +65,7 @@ class MaglevTileService : TileService() {
     private fun refresh() {
         val tile = qsTile ?: return
         val m = TileModel.from(EngineHost.tileSummary())
-        tile.label = "Maglev"
+        tile.label = "Kitsura"
         tile.state = if (m.state == TileUiState.ACTIVE) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         if (Build.VERSION.SDK_INT >= 29) tile.subtitle = m.subtitle
         tile.updateTile()

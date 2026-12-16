@@ -539,10 +539,10 @@ function DownloadOptions({ url, holder, since }: { url: string; holder: string |
             canRetry
               ? { label: C.tryAgain, onPress: () => void startRead(true, null) }
               : toBrowser
-                ? { label: "Open in Maglev's browser", onPress: () => openBrowser(router, { url }, 'replace') }
+                ? { label: "Open in Kitsura's browser", onPress: () => openBrowser(router, { url }, 'replace') }
                 : { label: C.close, onPress: close }
           }
-          secondary={canRetry && toBrowser ? { label: "Open in Maglev's browser", onPress: () => openBrowser(router, { url }, 'replace') } : undefined}
+          secondary={canRetry && toBrowser ? { label: "Open in Kitsura's browser", onPress: () => openBrowser(router, { url }, 'replace') } : undefined}
         />
       </Screen>
     );

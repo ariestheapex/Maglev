@@ -716,7 +716,7 @@ export const EngineProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     if (bootLogged.current || telemetry.torrents.length === 0) return;
     bootLogged.current = true;
     // Hermes performance.now() counts from device boot, so measure from bundle load instead.
-    console.log('[Maglev] boot', Date.now() - JS_LOADED_AT);
+    console.log('[Kitsura] boot', Date.now() - JS_LOADED_AT);
     // Device perf marker: read against the logcat timestamp of ActivityTaskManager's START line.
     console.log('[maglev-perf] list-ready');
   }, [telemetry.torrents.length]);

@@ -87,7 +87,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   ),
   e(
     "about-support-maglev",
-    "Support Maglev",
+    "Support Kitsura",
     "about",
     "About",
     ["donate", "sponsor", "sponsors", "support", "tip", "ko-fi", "kofi", "coffee", "upi", "pay", "money", "github", "free", "ad-free"],
@@ -920,7 +920,7 @@ export const SETTINGS_INDEX: SettingEntry[] = [
   ),
   e(
     "browser-clear-on-close",
-    "Clear history when Maglev closes",
+    "Clear history when Kitsura closes",
     "browser-privacy",
     "Browser · Privacy and site data",
     [

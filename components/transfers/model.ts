@@ -329,7 +329,7 @@ export function torrentStatus(t: StatusRow, etaLabel: string, ctx: BlockContext 
       return held(pausedReason(t.pausedBy, ctx), 'muted');
     case 'COMPLETED':
       return line(
-        t.sortFallback ? sortByTypeCopy.transferRow.savedToRoot(opts.rootName || 'Maglev') : doneLead(t.activeSecs, t.finishedAt),
+        t.sortFallback ? sortByTypeCopy.transferRow.savedToRoot(opts.rootName || 'Kitsura') : doneLead(t.activeSecs, t.finishedAt),
         'accent',
         null,
         total,

@@ -151,7 +151,7 @@ export default function OnboardingScreen() {
   if (step === 'welcome') {
     content = (
       <StepLayout
-        hero={<BrandMark height={96} />}
+        hero={<BrandMark height={126} />}
         title={copy.welcome.title}
         body={copy.welcome.body}
         detail={copy.welcome.detail}

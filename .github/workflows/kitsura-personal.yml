@@ -1,0 +1,307 @@
+name: Kitsura Personal APK
+on:
+  push:
+    branches: [kitsura-v0.2.0]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: kitsura-personal-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  SOURCE_REF: ''
+jobs:
+  rust-android:
+    name: Rust ARM64
+    uses: ./.github/workflows/_rust-android.yml
+    with:
+      abis: arm64-v8a
+  checks:
+    name: Personal source checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.18'
+      - run: npm ci --legacy-peer-deps || npm install --legacy-peer-deps
+      - run: npm run typecheck
+      - run: node scripts/test-route-guards.js
+      - run: node scripts/test-kitsura-brand.js
+      - name: Full inherited regression suite (report separately)
+        run: npm test
+  apk:
+    name: Build APK
+    needs: rust-android
+    # Explicit: rust-android's own `needs` (reuse) is skipped off main, which would otherwise skip this job too.
+    if: ${{ !cancelled() && needs.rust-android.result == 'success' }}
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      GRADLE_OPTS: "-Xmx4g -Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false -Dorg.gradle.caching=true"
+      # com.maglev.pr builds (pull requests into dev and other branches, runs by hand) build arm64 only, with no
+      # universal APK (plugins/withAbiSplits.js). Pushes to dev and main, pull requests into main and the nightly run
+      # build all three plus the universal APK: main reuses a pull request's set when nothing changed (job reuse), and
+      # release-apk.yml reuses main's `apks` artifact (app-{universal,arm64-v8a,armeabi-v7a,x86_64}-release.apk).
+      MAGLEV_ABIS: 'arm64-v8a'
+      # "release" (com.maglev) for pushes to main and dev, which the job `sign` re-signs, and for pull requests into
+      # main, which main re-signs. "pr" (com.maglev.pr) for everything else.
+      MAGLEV_APP_VARIANT: 'pr'
+      # The public test key (android-test-key/). It is not a secret: it only signs builds that are either re-signed
+      # with the release key before anyone gets them, or that install as com.maglev.pr.
+      MAGLEV_KEYSTORE_PATH: ${{ github.workspace }}/android-test-key/maglev-test.jks
+      MAGLEV_KEYSTORE_PASSWORD: maglev-test
+      MAGLEV_KEY_ALIAS: maglev-test
+      MAGLEV_KEY_PASSWORD: maglev-test
+      # ccache for the C++ in React Native libraries (gesture-handler, reanimated, worklets, expo-modules-core, the app).
+      # NDK r27 reads NDK_CCACHE only as a CMake variable, not from the environment; CMake (3.17+) reads these two
+      # environment variables for every module, including third-party ones.
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+      # The NDK is installed fresh each run, so the default mtime check would miss every time.
+      CCACHE_COMPILERCHECK: "string:ndk-27.1.12297006"
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      # Codegen and prefab headers are regenerated each run with new mtimes but the same contents.
+      CCACHE_SLOPPINESS: include_file_mtime,include_file_ctime,time_macros
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE_REF }}
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Restore npm cache
+        id: npm-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: npm-${{ runner.os }}-
+
+      - name: Setup Gradle (dependency and build cache)
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          # Only pushes to dev and main write it. A pull request, feature branch or the nightly run saves 1 to 2.5 GB
+          # that nothing else needs (caches are scoped by ref), which pushed the repository over GitHub's 10 GB cap
+          # and got the useful entries evicted within hours. A pull request reads its base branch's entries and main's
+          # (the default branch).
+          # When no entry matches this job and commit, setup-gradle falls back to this job's newest entry, then to
+          # any job's on this OS (https://github.com/gradle/actions/blob/main/docs/setup-gradle.md#caching).
+          cache-read-only: ${{ !(github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main')) }}
+
+      - name: Accept Android SDK licenses
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses 2>/dev/null || true
+
+      - name: Install NDK (retries a corrupt download)
+        # Must match the ndkVersion React Native pins; Gradle would otherwise fetch it mid-build with no retry.
+        run: |
+          NDK="ndk;27.1.12297006"
+          for i in 1 2 3; do
+            yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "$NDK" >/dev/null && break
+            echo "NDK install attempt $i failed, retrying"; rm -rf "$ANDROID_HOME/ndk/27.1.12297006"; sleep 15
+          done
+          test -f "$ANDROID_HOME/ndk/27.1.12297006/source.properties" || { echo "NDK install failed"; exit 1; }
+
+      - name: Restore C++ compile cache (ccache)
+        uses: hendrikmuhs/ccache-action@v1.2.25
+        with:
+          # One cache for every build: dev now builds all three ABIs, and an arm64-only build finds its objects in it.
+          key: android-all-abis
+          # Until dev has written an all-abis entry, the arm64 entries it wrote before every push built all three
+          # ABIs still hold the arm64 objects.
+          restore-keys: android-arm64
+          max-size: 2G
+          # GitHub scopes caches by ref, and a pull request can read only its base branch's (and the default branch's,
+          # main). Only pushes to dev and main write it: a pull request's save sits in a scope nothing else can read,
+          # and the nightly run only needs to read. `save` is the action's input (hendrikmuhs/ccache-action action.yml).
+          save: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/dev' || github.ref == 'refs/heads/main') }}
+
+      - name: Download jniLibs
+        uses: actions/download-artifact@v8
+        with:
+          pattern: jniLibs-*
+          merge-multiple: true
+          path: modules/maglev-engine/android/src/main/jniLibs
+
+      - name: Verify jniLibs layout
+        run: |
+          for abi in ${MAGLEV_ABIS//,/ }; do
+            test -f "modules/maglev-engine/android/src/main/jniLibs/$abi/libmaglev_core.so" \
+              || { echo "Missing $abi/libmaglev_core.so"; find modules/maglev-engine/android/src/main/jniLibs -type f; exit 1; }
+          done
+          ls -l modules/maglev-engine/android/src/main/jniLibs/*/
+
+      - name: Setup Go for experimental sync engines
+        uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache: false
+      - name: Build optional ARM64 sync engines
+        continue-on-error: true
+        run: bash scripts/build-kitsura-sync.sh
+
+      - name: Cache verified engine downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            /tmp/kitsura-aria2
+            /tmp/kitsura-nzbget
+          key: kitsura-engines-${{ hashFiles('engines/aria2/artifacts.sha256', 'scripts/fetch-kitsura-nzbget.py') }}
+
+      - name: Stage Kitsura download engines
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/kitsura-aria2 /tmp/kitsura-nzbget
+
+          fetch() {
+            local target="$1" digest="$2"
+            shift 2
+            if printf '%s  %s\n' "$digest" "$target" | sha256sum -c --status; then
+              return 0
+            fi
+            rm -f "$target" "$target.part"
+            for url in "$@"; do
+              if curl -fLsS --retry 2 --retry-max-time 45 --connect-timeout 15 --max-time 120 "$url" -o "$target.part"; then
+                if printf '%s  %s\n' "$digest" "$target.part" | sha256sum -c --status; then
+                  mv "$target.part" "$target"
+                  return 0
+                fi
+              fi
+              rm -f "$target.part"
+            done
+            echo "Verified download failed: $target"
+            return 1
+          }
+
+          for artifact in aria2c library; do
+            digest=$(awk -v n="$artifact.aar" '$2==n {print $1}' engines/aria2/artifacts.sha256)
+            suffix="io/github/junkfood02/youtubedl-android/$artifact/0.18.1/$artifact-0.18.1.aar"
+            fetch "/tmp/kitsura-aria2/$artifact.aar" "$digest" "https://repo.maven.apache.org/maven2/$suffix" "https://repo1.maven.org/maven2/$suffix" "https://maven-central.storage-download.googleapis.com/maven2/$suffix"
+          done
+
+          installer=/tmp/kitsura-nzbget/nzbget.run
+          fetch "$installer" a9b6b58f74a0411a75aa2a285a002583b7db6d1f2344b596910411927f0a9b9e "https://github.com/nzbgetcom/nzbget/releases/download/v26.3/nzbget-26.3-bin-android.run"
+
+          python3 scripts/stage-kitsura-aria2.py --stage
+          python3 scripts/fetch-kitsura-nzbget.py --installer "$installer" --stage arm64-v8a
+          test -s modules/maglev-engine/android/src/main/jniLibs/arm64-v8a/libkitsura_aria2.so
+          test -s modules/maglev-engine/android/src/main/jniLibs/arm64-v8a/libkitsura_nzbget.so
+          unzip -t modules/maglev-engine/android/src/main/assets/kitsura-aria2/arm64-v8a.zip
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps || npm install --legacy-peer-deps
+
+      - name: Prebuild Android project
+        run: npx expo prebuild --platform android --clean
+
+      - name: Build release APKs
+        # Signed with the test key (job env, plugins/withReleaseSigning.js).
+        run: |
+          cd android
+          chmod +x gradlew
+          # --profile writes per-task timings to android/build/reports/profile (uploaded below).
+          # bundleRelease stays a separate run: plugins/withAbiSplits.js turns ABI splits off whenever a
+          # bundle task is in the same invocation (AGP refuses splits with a bundle), which would leave one APK.
+          # gradle-retry.sh runs Gradle again when a dependency download failed, not when the build did.
+          bash ../scripts/ci/gradle-retry.sh assembleRelease --stacktrace --profile
+          ccache --show-stats || true
+
+      - name: Upload Gradle profile (per-task build times)
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: gradle-profile
+          path: android/build/reports/profile/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Verify APK signing (the test key) and package name
+        # Every APK must carry the test key: not the debug key (the plugin fell back), and never the release key.
+        # The digest is read from every signer line apksigner prints; more than one distinct certificate fails.
+        shell: bash
+        run: |
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)
+          AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)
+          TEST_CERT=$(keytool -exportcert -keystore "$MAGLEV_KEYSTORE_PATH" -storepass "$MAGLEV_KEYSTORE_PASSWORD" -alias "$MAGLEV_KEY_ALIAS" | sha256sum | cut -d' ' -f1)
+          WANT_PKG=com.maglev
+          [ "$MAGLEV_APP_VARIANT" = pr ] && WANT_PKG=com.aetheraesthetics.kitsura.pr
+          for apk in android/app/build/outputs/apk/release/*.apk; do
+            CERTS=$("$APKSIGNER" verify --print-certs "$apk") || { echo "::error::apksigner rejected $apk"; exit 1; }
+            GOT=$(echo "$CERTS" | sed -n 's/^.*certificate SHA-256 digest: //p' | sort -u | paste -sd' ' -)
+            PKG=$("$AAPT2" dump packagename "$apk")
+            echo "$(basename "$apk"): $PKG, signer $GOT"
+            echo "$CERTS" | grep 'certificate SHA-256 digest' || true
+            [ "$GOT" = "$TEST_CERT" ] || { echo "::error::$(basename "$apk") is not signed with the test key"; exit 1; }
+            [ "$PKG" = "$WANT_PKG" ] || { echo "::error::$(basename "$apk") is $PKG, expected $WANT_PKG"; exit 1; }
+          done
+
+      - name: List APKs
+        run: ls -lh android/app/build/outputs/apk/release/*.apk
+
+      - name: Verify versionCodes (base*10 + ABI digit; universal is base*10)
+        shell: bash
+        run: |
+          # Exactly the APKs this build should make: one per ABI in MAGLEV_ABIS, plus the universal one when there are
+          # several.
+          WANT=$(for abi in ${MAGLEV_ABIS//,/ }; do echo "app-$abi-release.apk"; done; [[ "$MAGLEV_ABIS" == *,* ]] && echo app-universal-release.apk || true)
+          GOT_SET=$(cd android/app/build/outputs/apk/release && ls *.apk)
+          [ "$(echo "$WANT" | sort)" = "$(echo "$GOT_SET" | sort)" ] \
+            || { echo "::error::Expected $(echo $WANT), built $(echo $GOT_SET)"; exit 1; }
+          AAPT2=$(ls -d "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -n 1)
+          BASE=$(node -p "const a=require('./app.json');(a.expo||a).android.versionCode")
+          declare -A DIGIT=([universal]=0 [armeabi-v7a]=1 [x86_64]=3 [arm64-v8a]=4)
+          for apk in android/app/build/outputs/apk/release/*.apk; do
+            NAME=$(basename "$apk" -release.apk); ABI=${NAME#app-}
+            GOT=$("$AAPT2" dump badging "$apk" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1)
+            WANT=$((BASE * 10 + ${DIGIT[$ABI]}))
+            echo "$NAME: versionCode $GOT (want $WANT)"
+            [ "$GOT" = "$WANT" ] || { echo "::error::$NAME has versionCode $GOT, expected $WANT"; exit 1; }
+          done
+
+      # com.maglev.pr builds are final: `apks` is what a tester installs.
+      - name: Upload APKs
+        if: env.MAGLEV_APP_VARIANT == 'pr'
+        uses: actions/upload-artifact@v7
+        with:
+          name: apks
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 7
+
+      # The arm64 APK again, unzipped, so testing on a phone downloads one file instead of the whole zip of four
+      # (scripts/device/fetch-apk.sh). With archive: false the artifact takes the file's name; `name` is ignored.
+      - name: Upload arm64 APK for testing on a phone
+        if: env.MAGLEV_APP_VARIANT == 'pr'
+        uses: actions/upload-artifact@v7
+        with:
+          path: android/app/build/outputs/apk/release/app-arm64-v8a-release.apk
+          archive: false
+          if-no-files-found: warn
+          retention-days: 7
+
+      # com.maglev builds wait for the release key: the job `sign` (pushes to main and dev) or main's `sign` (pull
+      # requests into main) turns them into `apks`. Under another name, so nobody installs a test-signed com.maglev
+      # over the real app (Android would refuse it).
+      - name: Kotlin unit tests (schedule, feed rules, restart policy)
+        run: |
+          cd android
+          bash ../scripts/ci/gradle-retry.sh :maglev-engine:testDebugUnitTest --stacktrace
+
+  # The Accrescent APK set is off: Accrescent isn't accepting new developers, and its rules forbid an app that updates
+  # itself. This job runs only when CI is started by hand with `accrescent: true`. It builds the app bundle (a separate
+  # Gradle run: bundleRelease in the same invocation as assembleRelease makes plugins/withAbiSplits.js drop the ABI
+  # splits), checks its versionCode and package, and tries bundletool build-apks with the test key. The release
+  # workflow builds the real set, with the release key, when it is started by hand with `accrescent: true`.

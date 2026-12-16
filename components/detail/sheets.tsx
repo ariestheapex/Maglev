@@ -210,7 +210,7 @@ export function FileActionsSheet({ id, file, torrentState, pausedBy, onResume, o
           onPress={() => onFindSubtitles?.(file)}
         />
       ) : null}
-      {file && missing ? <Text style={styles.hint}>This file was deleted outside Maglev. The banner on this page has what to do.</Text> : null}
+      {file && missing ? <Text style={styles.hint}>This file was deleted outside Kitsura. The banner on this page has what to do.</Text> : null}
       {file && !missing && !done && !streamable ? <Text style={styles.hint}>Available once the file finishes downloading.</Text> : null}
     </Sheet>
   );

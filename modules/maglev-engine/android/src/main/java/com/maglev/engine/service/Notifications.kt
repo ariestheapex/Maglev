@@ -143,7 +143,7 @@ object Notifications {
             rulesOnly(s) -> "Paused: waiting for ${reasonLabel(s.ruleReason)}"
             s.busy == 0 && s.pausedBySchedule > 0 -> "Scheduled pause"
             s.busy == 0 && s.pausedByUser > 0 -> if (s.pausedByUser == 1) "Paused \u00B7 1 download" else "Paused \u00B7 ${s.pausedByUser} downloads"
-            else -> "Maglev"
+            else -> "Kitsura"
         }
     }
 
@@ -322,7 +322,7 @@ object Notifications {
             context, ID_TIMEOUT,
             NotificationCompat.Builder(context, CH_COMPLETED)
                 .setSmallIcon(android.R.drawable.stat_sys_warning)
-                .setContentTitle("Paused after 6 hours in the background. Open Maglev to continue.")
+                .setContentTitle("Paused after 6 hours in the background. Open Kitsura to continue.")
                 .setAutoCancel(true)
                 .setContentIntent(contentIntent(context))
                 .build(),
@@ -406,7 +406,7 @@ object Notifications {
             NotificationCompat.Builder(context, CH_REMINDERS)
                 .setSmallIcon(R.drawable.ic_tile_maglev)
                 .setContentTitle(title)
-                .setContentText("Open Maglev to paste the link again.")
+                .setContentText("Open Kitsura to paste the link again.")
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)

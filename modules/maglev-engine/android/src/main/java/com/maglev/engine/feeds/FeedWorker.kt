@@ -31,7 +31,7 @@ class FeedWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
                     connectTimeout = TIMEOUT_MS
                     readTimeout = TIMEOUT_MS
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "Maglev")
+                    setRequestProperty("User-Agent", "Kitsura")
                 }
                 if (conn.responseCode !in 200..299) return null
                 val out = java.io.ByteArrayOutputStream()

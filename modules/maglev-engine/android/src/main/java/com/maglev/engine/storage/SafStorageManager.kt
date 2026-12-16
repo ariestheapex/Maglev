@@ -233,7 +233,7 @@ object SafStorageManager {
                 source.inputStream().use { it.copyTo(out, 256 * 1024) }
                 out.flush()
             } ?: return "Couldn't write $label in your folder."
-            if (doc.length() != source.length()) "Copy of $label didn't finish. Maglev will try again." else null
+            if (doc.length() != source.length()) "Copy of $label didn't finish. Kitsura will try again." else null
         } catch (e: Exception) {
             e.message ?: "Copy failed for $label"
         }
@@ -275,7 +275,7 @@ object SafStorageManager {
         fun clearTarget(target: String): String? {
             if (!replaceExisting && ownName == null) return null
             val old = dir.findFile(target) ?: return null
-            if (!old.isFile) return "A folder named $target is in the way. Rename or remove it, then Maglev will try again."
+            if (!old.isFile) return "A folder named $target is in the way. Rename or remove it, then Kitsura will try again."
             return if (try { old.delete() } catch (_: Exception) { false }) null else "Couldn't replace $target in your folder."
         }
 
@@ -283,7 +283,7 @@ object SafStorageManager {
         if (replaceExisting) {
             val blocker = dir.findFile(first)
             if (blocker != null && !blocker.isFile) return CopyOutcome(
-                "A folder named $first is in the way. Rename or remove it, then Maglev will try again.", null, null,
+                "A folder named $first is in the way. Rename or remove it, then Kitsura will try again.", null, null,
             )
         }
         val tag = java.util.UUID.randomUUID().toString().take(8)

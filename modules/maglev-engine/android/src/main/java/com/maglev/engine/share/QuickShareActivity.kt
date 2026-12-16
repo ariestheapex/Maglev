@@ -569,7 +569,7 @@ class QuickShareActivity : Activity() {
     private fun copyDetails() {
         try {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("Maglev share details", shape))
+            cm.setPrimaryClip(ClipData.newPlainText("Kitsura share details", shape))
             Toast.makeText(this, QuickShareText.DETAILS_COPIED, Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
             // Nothing else to do: the card stays.

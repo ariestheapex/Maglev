@@ -14,7 +14,7 @@ on:
   # Pull requests (forks included) and every other branch build com.maglev.pr ("Maglev PR", plugins/withPrBuild.js),
   # which installs next to the real app. A pull request into main builds com.maglev so main can re-sign its bytes.
   push:
-    branches: [main, dev, kitsura-v0.2.0]
+    branches: [main, dev]
     paths-ignore: ['**/*.md', 'docs/**', 'screens/**', 'LICENSE']
   pull_request:
   workflow_dispatch:

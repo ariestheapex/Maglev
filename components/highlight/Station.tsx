@@ -1,17 +1,15 @@
 import React, { useMemo } from 'react';
-import { PixelRatio, StyleSheet, Text, View } from 'react-native';
+import { Image, PixelRatio, StyleSheet, Text, View } from 'react-native';
 import Animated, { SharedValue, useAnimatedStyle } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '../../context/ThemeContext';
 import { ThemeColors, radius, spacing, type } from '../../constants/theme';
-import { MARK_BODY, MARK_LINES } from '../brand/markPaths';
 import { useMarkInk } from '../brand/MaglevMark';
 import { BADGE, CQ_PER_U, HIGHLIGHT_MOTION as M, RAIL, STATION_CQ } from './timing';
 import { badgeParts, burstLayout, type Particle } from './burst';
 import { TRACK, burstAt, dustAt, flashAt, railLitAt, railStarts, sparkAt, speedAt, stampAt, trainDip, trainX } from './timeline';
 
 /** The train's own box: the body's bounds inside the mark's coordinates (10 45 to 117 76), 107 by 31 units. */
-const TRAIN_VIEWBOX = '10 45 107 31';
 const TRAIN_W = 107;
 const TRAIN_H = 31;
 /** The train floats this many units above the rail. */
@@ -65,14 +63,7 @@ export function Station({ version, clock, cq }: { version: string; clock: Shared
           ))}
           <Animated.View style={[s.train, trainStyle]}>
             <Animated.View style={[StyleSheet.absoluteFill, bobStyle]}>
-              <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: SPEED_ORIGIN }, speedStyle]}>
-                <Svg width="100%" height="100%" viewBox={TRAIN_VIEWBOX}>
-                  <Path d={MARK_LINES} fill={ink.lines} />
-                </Svg>
-              </Animated.View>
-              <Svg width="100%" height="100%" viewBox={TRAIN_VIEWBOX}>
-                <Path d={MARK_BODY} fill={ink.body} fillRule="evenodd" />
-              </Svg>
+              <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: SPEED_ORIGIN }, speedStyle]}><Image source={require('../../assets/kitsura-mark.png')} resizeMode="contain" style={{width:"100%",height:"100%"}} /></Animated.View>
             </Animated.View>
           </Animated.View>
         </View>

@@ -213,7 +213,7 @@ class QuickShareCard(
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         row.addView(headerMark)
-        headerLabel = label("Maglev", 13f, palette.muted, bold = true).apply { setPadding(dp(8), 0, 0, 0) }
+        headerLabel = label("Kitsura", 13f, palette.muted, bold = true).apply { setPadding(dp(8), 0, 0, 0) }
         row.addView(headerLabel)
         // "Experimental" next to a video site's name while video links are experimental: text, not colour alone.
         headerTag = label(QuickShareText.EXPERIMENTAL, 11f, palette.muted, bold = true).apply {
@@ -243,7 +243,7 @@ class QuickShareCard(
     /** The plain card's header: the Maglev mark and name. */
     private fun plainHeader() {
         headerMark.visibility = View.VISIBLE
-        headerLabel.text = "Maglev"
+        headerLabel.text = "Kitsura"
         headerLabel.setPadding(dp(8), 0, 0, 0)
         headerTag.visibility = View.GONE
     }

@@ -61,7 +61,7 @@ object AppUpdater {
 
     private class UpdateException(val code: String, message: String) : Exception(message)
 
-    private const val INVALID = "This update didn't pass Maglev's checks, so it wasn't installed."
+    private const val INVALID = "This update didn't pass Kitsura's checks, so it wasn't installed."
 
     /**
      * What `verify` holds the file to. [size] and [versionCode] are 0 when unknown (an unsigned offer); [signed] says
@@ -94,7 +94,7 @@ object AppUpdater {
     private fun failure(code: String, message: String): Map<String, Any?> = Json.failure(code, message)
 
     private fun managed(context: Context): Map<String, Any?>? =
-        if (InstallSource.managedBy(context) != null) failure("MANAGED", "Another app updates Maglev.") else null
+        if (InstallSource.managedBy(context) != null) failure("MANAGED", "Another app updates Kitsura.") else null
 
     // region download
 
@@ -110,7 +110,7 @@ object AppUpdater {
     fun download(context: Context, url: String, sha256: String, size: Long, requireVpn: Boolean = false): Map<String, Any?> {
         managed(context)?.let { return it }
         // A copy signed with another key can never install a release, so it never downloads one.
-        if (ReleaseSigner.isForeign(context)) return failure("FOREIGN_BUILD", "This copy of Maglev was built by someone else, so it can't update itself.")
+        if (ReleaseSigner.isForeign(context)) return failure("FOREIGN_BUILD", "This copy of Kitsura was built by someone else, so it can't update itself.")
         // VPN only (Settings > Network) also covers a download the user started by hand.
         if (requireVpn && network(context)["vpn"] != true) return failure("BLOCKED", "Your network settings block this download right now.")
         if (!isAllowedUrl(url)) return failure("UPDATE_INVALID", INVALID)
@@ -238,7 +238,7 @@ object AppUpdater {
             c.instanceFollowRedirects = false
             c.connectTimeout = CONNECT_TIMEOUT_MS
             c.readTimeout = READ_TIMEOUT_MS
-            c.setRequestProperty("User-Agent", "Maglev")
+            c.setRequestProperty("User-Agent", "Kitsura")
             c.setRequestProperty("Accept", "application/octet-stream")
             if (from > 0) {
                 c.setRequestProperty("Range", "bytes=$from-")

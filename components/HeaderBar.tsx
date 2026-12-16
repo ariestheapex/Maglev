@@ -89,9 +89,9 @@ export function HeaderBar({ actions, selection, cruising = false }: HeaderBarPro
   return (
     <View style={styles.bar}>
       <View style={styles.brand}>
-        <MaglevMark height={22} cruising={dash} tappable arrive />
+        <MaglevMark height={38} cruising={dash} tappable arrive />
         <Text style={styles.brandTitle} accessibilityRole="header">
-          MAGLEV
+          KITSURA
         </Text>
       </View>
       <View style={styles.actions}>{actions}</View>

@@ -1,417 +1,72 @@
 #!/usr/bin/env python3
-"""Alternate launcher icons (Settings > Appearance > App icon): one geometry, many colourways.
-
-Run from anywhere:  python3 scripts/build-app-icons.py
-Reads the train geometry from scripts/build-logo.py (only the part above its file writes is executed),
-draws the pixel M from the cell grids below, and writes text only into assets/app-icons/:
-
-  drawable/ic_launcher_alt_<rid>_fg.xml     VectorDrawable 108dp, the artwork, transparent
-  drawable/ic_launcher_alt_<rid>_bg.xml     VectorDrawable 108dp, the tile (only for a tile that is not one colour: CRT)
-  drawable/ic_launcher_alt_mono_<shape>.xml VectorDrawable 108dp, white, for Android 13 themed icons
-  values/ic_launcher_alt_colors.xml             one <color> per distinct solid tile (@color/ic_launcher_alt_bg_<HEX>)
-  mipmap-anydpi-v26/ic_launcher_alt_<rid>.xml   <adaptive-icon> (bg + fg + monochrome), API 26+
-  mipmap-anydpi/ic_launcher_alt_<rid>.xml       API 24-25 fallback: ONE vector (tile + artwork), 48dp,
-                                                cropped to the middle 72 of 108 so it fills the icon
-  previews.ts                                   the same artwork for react-native-svg: shared shapes + a table
-
-Size work: pixel staircases are traced into outlines and written in the shortest M/H/V form (relative or
-absolute per command). Files with identical content are written once: every train colourway shares one
-mono drawable, every keycap shares another, and fg drawables that match (teal/all-dark, mono-white/mono-gray)
-are one file. A solid tile is a colour resource, not a vector. previews.ts keeps each shape once.
-
-<rid> is the icon id with "-" turned into "_" (Android resource names cannot contain "-").
-plugins/withAppIcons.js copies drawable/ and the two mipmap folders into android/app/src/main/res at prebuild.
-Output is deterministic: running it twice changes nothing.
-
-Why a single vector for API 24-25: those versions cannot read <adaptive-icon>. A launcher icon there is
-any drawable, and a vector is a few KB with no density buckets (no PNGs in the repo). minSdk is 24, where
-VectorDrawable and android:fillType (evenOdd) both exist.
-"""
-import json, math, os, re, sys
-
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-OUT = os.path.join(ROOT, "assets", "app-icons")
-
-# ---- train geometry, straight from the repo script -------------------------------------------
-src = open(os.path.join(ROOT, "scripts/build-logo.py")).read()
-src = src[: src.index("LIME, CYAN, VOID =")]
-g = {"__name__": "logo_geom"}
-_argv = sys.argv
-sys.argv = ["build-logo.py", "/nonexistent"]
-exec(compile(src, "build-logo.py(geometry)", "exec"), g)
-sys.argv = _argv
-BODY, LINES_D, RAILS, GHOST, FXC = g["body"], g["lines"], g["rails"], g["ghost"], g["FX_COMPACT"]
-
-# ---- colour helpers --------------------------------------------------------------------------
-def _rgb(h):
-    h = h.lstrip("#"); return [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
-def blend(fg, bg, o):
-    f, b = _rgb(fg), _rgb(bg)
-    return "#" + "".join(f"{round(255 * (o * x + (1 - o) * y)):02X}" for x, y in zip(f, b))
-
-# ---- path helpers ----------------------------------------------------------------------------
-def verts(d):
-    """Vertices of an absolute M/H/V/Z path."""
-    pts, x, y = [], 0.0, 0.0
-    for cmd, nums in re.findall(r"([MHVZ])([^MHVZ]*)", d):
-        n = [float(v) for v in nums.replace(",", " ").split()]
-        if cmd == "M": x, y = n[0], n[1]
-        elif cmd == "H": x = n[-1]
-        elif cmd == "V": y = n[-1]
-        if cmd != "Z": pts.append((x, y))
-    return pts
-def rect(x, y, w, h):
-    return f"M{x:g} {y:g} H{x + w:g} V{y + h:g} H{x:g} Z"
-def fit(ds, radius, centre=(54, 54)):
-    """Scale + translate so every vertex lies within `radius` of the centre (108 box)."""
-    p = [v for d in ds for v in verts(d)]
-    xs, ys = [a for a, _ in p], [b for _, b in p]
-    cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
-    r = max(math.hypot(a - cx, b - cy) for a, b in p)
-    s = radius / r
-    return s, centre[0] - cx * s, centre[1] - cy * s
-
-def parse_tf(tf):
-    """'translate(a b) scale(k) translate(c d)' -> (s, tx, ty) so that x' = s*x + tx, y' = s*y + ty."""
-    s, tx, ty = 1.0, 0.0, 0.0
-    for name, args in re.findall(r"(translate|scale)\(([^)]*)\)", tf or ""):
-        v = [float(a) for a in args.replace(",", " ").split()]
-        if name == "translate":
-            tx += s * v[0]; ty += s * (v[1] if len(v) > 1 else 0.0)
-        else:
-            s *= v[0]
-    return s, tx, ty
-
-def num(v, places):
-    t = f"{v:.{places}f}".rstrip("0").rstrip(".")
-    return "0" if t in ("", "-0") else t
-
-def fnum(v):
-    """Shortest number text, 4 places, no leading zero (".75", "-.5"). Valid in Android PathParser and SVG."""
-    t = num(v, 4)
-    if t.startswith("0."): t = t[1:]
-    elif t.startswith("-0."): t = "-" + t[2:]
-    return t
-
-def polygons(d):
-    """Absolute M/H/V/Z path -> list of vertex lists (one per subpath)."""
-    polys, cur, x, y = [], None, 0.0, 0.0
-    for cmd, nums in re.findall(r"([MHVZ])([^MHVZ]*)", d):
-        n = [float(v) for v in nums.replace(",", " ").split()]
-        if cmd == "M":
-            cur = []; polys.append(cur); x, y = n[0], n[1]; cur.append((x, y))
-        elif cmd == "H": x = n[-1]; cur.append((x, y))
-        elif cmd == "V": y = n[-1]; cur.append((x, y))
-    return polys
-
-def simplify(poly):
-    """Drop repeated and collinear vertices (axis-aligned runs merge into one step)."""
-    p = [(round(a, 4), round(b, 4)) for a, b in poly]
-    out = [v for i, v in enumerate(p) if v != p[i - 1]]
-    changed = True
-    while changed and len(out) > 2:
-        changed = False
-        for i in range(len(out)):
-            a, b, c = out[i - 1], out[i], out[(i + 1) % len(out)]
-            if (a[0] == b[0] == c[0]) or (a[1] == b[1] == c[1]):
-                out.pop(i); changed = True; break
-    return out
-
-def emit(polys):
-    """Vertex lists -> the shortest path string. Each command is relative or absolute, whichever is shorter."""
-    out, cx, cy = [], 0.0, 0.0
-    def pick(rel, ab): return rel if len(rel) <= len(ab) else ab
-    for poly in polys:
-        poly = simplify(poly)
-        if len(poly) < 3: continue
-        x0, y0 = poly[0]
-        out.append(pick(f"m{fnum(x0 - cx)} {fnum(y0 - cy)}", f"M{fnum(x0)} {fnum(y0)}") if out else f"M{fnum(x0)} {fnum(y0)}")
-        cx, cy = x0, y0
-        for x, y in poly[1:]:
-            if x == cx and y == cy: continue
-            if y == cy: out.append(pick(f"h{fnum(x - cx)}", f"H{fnum(x)}"))
-            elif x == cx: out.append(pick(f"v{fnum(y - cy)}", f"V{fnum(y)}"))
-            else: out.append(pick(f"l{fnum(x - cx)} {fnum(y - cy)}", f"L{fnum(x)} {fnum(y)}"))
-            cx, cy = x, y
-        out.append("z"); cx, cy = x0, y0
-    return "".join(out)
-
-def compact(d):
-    """Shrink an absolute M/H/V/Z path without changing the shape."""
-    return emit(polygons(d))
-
-def trace(cells):
-    """Union of unit grid cells {(col,row)} -> vertex lists of its outline (shared edges cancel)."""
-    edges = {}
-    def add(a, b):
-        if (b, a) in edges: del edges[(b, a)]
-        else: edges[(a, b)] = True
-    for c, r in sorted(cells):
-        add((c, r), (c + 1, r)); add((c + 1, r), (c + 1, r + 1)); add((c + 1, r + 1), (c, r + 1)); add((c, r + 1), (c, r))
-    nxt = {}
-    for a, b in edges: nxt.setdefault(a, []).append(b)
-    polys = []
-    for start in sorted(nxt):
-        if not nxt.get(start): continue
-        poly, cur = [start], start
-        while True:
-            n = nxt[cur].pop(0)
-            if n == start: break
-            poly.append(n); cur = n
-        polys.append(poly)
-    return polys
-
-def abs_path(polys):
-    """Vertex lists -> absolute M/H/V/Z text (the form the builders and fit() work with)."""
-    out = []
-    for poly in polys:
-        poly = simplify(poly)
-        out.append(f"M{num(poly[0][0], 4)} {num(poly[0][1], 4)}")
-        for (px, py), (x, y) in zip(poly, poly[1:]):
-            out.append(f"H{num(x, 4)}" if y == py else f"V{num(y, 4)}")
-        out.append("Z")
-    return " ".join(out)
-
-# ---- cell grids (pixel M, keycap) ------------------------------------------------------------
-def cells_path(rows, u, ox=0.0, oy=0.0, ch="X"):
-    """Union of grid cells as one outline path, scaled by u and moved by (ox, oy)."""
-    cells = {(c, r) for r, row in enumerate(rows) for c, v in enumerate(row) if v == ch}
-    polys = [[(round(ox + c * u, 4), round(oy + r * u, 4)) for c, r in poly] for poly in trace(cells)]
-    return abs_path(polys)
-def inset_rows(width, insets, ch="X"):
-    return ["." * i + ch * (width - 2 * i) + "." * i for i in insets]
-
-M_ROWS = ["XX....XX",
-          "XXX..XXX",
-          "XXXXXXXX",
-          "XX.XX.XX",
-          "XX....XX",
-          "XX....XX",
-          "XX....XX"]
-
-# ---- icon builders: each returns (layers, mono) ----------------------------------------------
-# layers: list of (fill, d, evenodd, transform) in 108 coords. mono: list of (d, evenodd, transform).
-# The third value names the mono geometry: icons that share it share one mono drawable.
-def train(tile, body, lines, rails=None, radius=32.0):
-    rails = rails or lines
-    s, tx, ty = fit([BODY, LINES_D, RAILS], radius)
-    tf = f"translate({tx:.3f} {ty:.3f}) scale({s:.4f})"
-    layers = [(body, BODY, True, tf), (lines, LINES_D, False, tf), (rails, RAILS, False, tf)]
-    return layers, [(BODY, True, tf), (RAILS, False, tf)], "train"
-
-def train_nose(tile, body, lines):
-    # The front of the train, big, running in from the left edge. Nose tip inside the safe circle.
-    s = 1.25
-    tx, ty = 86 - 115 * s, 54 - 64.1 * s
-    tf = f"translate({tx:.3f} {ty:.3f}) scale({s:.4f})"
-    layers = [(body, BODY, True, tf), (lines, RAILS, False, tf), (lines, LINES_D, False, tf)]
-    return layers, [(BODY, True, tf), (RAILS, False, tf)], "nose"
-
-def train_dash(tile, body, lines):
-    # Peak frame of the compact dash loop: long trails and two stepped afterimages, flattened to solids.
-    s, tx, ty = fit([BODY, RAILS], 31.0)
-    tf = f"translate({tx:.3f} {ty:.3f}) scale({s:.4f})"
-    layers = []
-    after = FXC["after"]
-    for j in reversed(range(len(after))):
-        dx, o = after[j][0]
-        if o > 0:
-            layers.append((blend(body, tile, o), GHOST, False, f"{tf} translate({dx:g} 0)"))
-    core = []
-    for sp in FXC["sprites"]:
-        x, w, o = sp["frames"][0]
-        if o <= 0 or w <= 0: continue
-        d = rect(x, sp["y"], w, sp["h"])
-        layers.append((lines if o >= 1 else blend(lines, tile, o), d, False, tf))
-        if o >= 1: core.append(d)
-    layers += [(body, BODY, True, tf), (lines, RAILS, False, tf)]
-    return layers, [(BODY, True, tf), (RAILS, False, tf), (" ".join(core), False, tf)], "dash"
-
-def m_bare(tile, m, radius=29.0):
-    d = cells_path(M_ROWS, 1)
-    s, tx, ty = fit([d], radius)
-    tf = f"translate({tx:.3f} {ty:.3f}) scale({s:.4f})"
-    return [(m, d, False, tf)], [(d, False, tf)], "m"
-
-KEY_U = 3.25
-KEY_OUTER = inset_rows(16, [2, 1] + [0] * 12 + [1, 2])
-KEY_SIDE = ["." + r + "." for r in inset_rows(14, [2, 1] + [0] * 10 + [1, 2])]
-KEY_FACE = [".." + r + ".." for r in inset_rows(12, [1] + [0] * 9 + [1])]   # rows 2..12
-def m_keycap(tile, outline, side, face, m):
-    u, o = KEY_U, 54 - 8 * KEY_U
-    outer = cells_path(KEY_OUTER, u, o, o)
-    sidep = cells_path(KEY_SIDE, u, o, o + u)
-    facep = cells_path(KEY_FACE, u, o, o + 2 * u)
-    mp = cells_path(M_ROWS, u, o + 4 * u, o + 4 * u)        # M centred on the face (cols 4..11, rows 4..10)
-    layers = []
-    if outline: layers.append((outline, outer, False, ""))
-    layers += [(side, outer if not outline else sidep, False, ""), (face, facep, False, ""), (m, mp, False, "")]
-    # Themed icon: the cap as a frame with the M inside.
-    ring = outer + " " + cells_path(KEY_SIDE, u, o, o + u)
-    return layers, [(ring, True, ""), (mp, False, "")], "keycap"
-
-# ---- the catalogue: the 20 icons offered, in picker order -----------------------------
-TEAL, VOID, CARD, BORDER, MUTED = "#0B2A30", "#05070A", "#0D1117", "#1F2937", "#8B949E"
-LIME, CYAN = "#A5FB48", "#01E5EF"
+"""Kitsura vector launcher art. Preserve persisted icon IDs and Android alias identity."""
+from pathlib import Path
+import json
+ROOT=Path(__file__).resolve().parents[1]
+OUT=ROOT/'assets/app-icons'
+# The original Arctic fox and download arrow traced into a 108-unit adaptive icon.
+FOX = ["M60.65 67.11 L60.65 72.43 L61.03 73.19 L62.17 73.95 L80.03 73.95 L81.55 72.05 L81.55 67.11 L81.17 66.73 L79.27 66.73 L78.89 67.11 L78.89 70.91 L78.13 71.67 L63.69 71.67 L63.31 71.29 L63.31 67.11 L62.93 66.73 L61.03 66.73 Z M69.77 53.81 L69.01 54.57 L69.39 54.95 L69.01 55.33 L69.01 61.79 L69.39 62.17 L68.63 62.93 L64.83 62.93 L64.83 63.31 L68.25 66.73 L68.25 67.11 L70.91 69.77 L71.29 69.77 L74.33 66.73 L74.33 66.35 L77.37 63.31 L77.37 62.93 L73.57 62.93 L73.19 62.55 L73.19 54.57 L72.43 53.81 Z M54.19 23.41 L53.43 26.07 L53.05 26.45 L52.67 29.49 L52.29 29.87 L52.29 32.53 L51.91 32.91 L51.91 35.57 L52.29 36.33 L49.25 38.23 L45.45 41.65 L45.83 41.27 L47.73 41.27 L48.11 40.89 L49.25 40.89 L49.63 41.27 L48.11 43.17 L46.59 46.21 L46.59 47.35 L46.21 47.73 L46.21 50.01 L45.83 50.39 L45.83 50.77 L48.49 47.35 L48.87 47.73 L48.87 49.63 L48.49 50.01 L48.87 51.15 L45.07 54.19 L44.69 54.19 L41.65 57.23 L40.89 56.85 L40.89 52.67 L43.17 47.35 L42.79 47.73 L41.65 47.73 L41.27 48.11 L38.23 48.87 L34.05 51.15 L31.01 53.81 L31.01 54.19 L29.49 55.71 L29.11 56.85 L28.35 57.61 L27.59 59.13 L27.21 61.03 L26.83 61.41 L26.83 62.93 L26.45 63.31 L26.45 66.35 L26.83 66.73 L26.83 67.87 L27.21 68.25 L27.59 70.15 L30.25 74.71 L34.43 78.89 L34.81 78.89 L36.71 80.41 L40.51 82.31 L41.27 82.31 L43.93 83.45 L45.07 83.45 L45.45 83.83 L46.97 83.83 L47.35 84.21 L49.25 84.21 L49.63 84.59 L59.51 84.59 L59.89 84.21 L64.07 83.83 L64.45 83.45 L65.59 83.45 L65.97 83.07 L68.25 82.69 L69.39 81.93 L70.15 81.93 L72.43 80.79 L76.99 77.37 L76.23 77.37 L74.71 78.13 L73.57 78.13 L73.19 78.51 L70.53 78.51 L70.15 78.89 L69.39 78.89 L69.01 78.51 L66.35 78.51 L65.97 78.13 L64.83 78.13 L59.51 75.47 L54.19 70.15 L54.95 69.39 L56.85 69.39 L56.85 68.63 L57.99 66.35 L62.17 60.27 L62.93 58.75 L62.93 57.99 L63.69 57.23 L65.21 59.13 L65.21 54.95 L64.83 54.57 L64.83 52.67 L64.45 52.29 L64.45 50.39 L64.83 50.01 L64.83 48.87 L65.21 48.11 L66.35 46.97 L67.87 46.59 L68.25 46.21 L75.47 46.21 L76.99 45.45 L78.51 43.93 L78.89 42.41 L74.33 40.51 L72.81 38.99 L71.29 35.57 L69.77 34.05 L69.77 32.91 L69.39 32.53 L69.39 30.63 L69.01 30.25 L69.01 28.73 L68.63 28.35 L68.63 27.21 L68.25 26.83 L68.25 25.69 L67.87 24.93 L65.59 27.59 L64.45 29.49 L63.31 30.63 L62.93 30.63 L57.61 25.69 L57.23 25.69 L55.71 24.17 Z", "M26.45 64.07 L26.45 65.59 L26.83 65.97 L26.83 67.11 L27.21 67.49 L27.59 69.77 L29.87 73.95 L33.29 77.75 L33.67 77.75 L37.09 80.41 L39.37 81.55 L40.13 81.55 L41.27 82.31 L42.03 82.31 L44.69 83.45 L46.21 83.45 L46.59 83.83 L47.73 83.83 L48.11 84.21 L50.77 84.21 L51.15 84.59 L59.13 84.59 L59.51 84.21 L62.17 84.21 L62.55 83.83 L64.07 83.83 L64.45 83.45 L65.59 83.45 L65.97 83.07 L69.01 82.31 L68.25 81.93 L69.01 81.55 L68.63 81.17 L62.17 80.41 L61.79 80.03 L60.65 80.03 L60.27 79.65 L56.09 78.51 L50.77 75.85 L47.73 73.57 L49.63 76.61 L50.77 77.75 L50.39 78.51 L50.01 78.13 L46.97 77.37 L45.07 76.23 L44.31 76.23 L42.79 75.47 L42.03 74.71 L40.51 73.95 L38.99 72.43 L38.61 72.43 L37.09 70.91 L37.09 70.53 L35.95 69.39 L34.81 67.49 L34.81 69.39 L34.43 69.77 L34.43 75.47 L34.05 75.85 L31.01 71.67 L30.63 70.15 L29.87 69.01 L29.87 67.49 L29.49 67.11 L29.49 63.31 L29.87 62.93 L30.25 59.89 L31.39 57.61 L28.35 61.03 L27.21 63.31 L27.21 64.07 L26.83 64.45 Z M67.49 82.31 L67.87 81.93 L68.63 82.31 L68.25 82.69 Z M64.83 48.49 L64.83 48.87 L64.07 49.63 L63.31 49.63 L62.93 49.25 L59.89 49.25 L59.51 48.87 L59.13 49.25 L58.75 48.87 L57.61 50.01 L56.09 52.67 L56.47 53.81 L56.85 53.05 L58.75 54.19 L59.89 55.33 L59.51 55.71 L59.89 56.09 L59.51 56.85 L59.13 56.47 L58.37 56.85 L57.99 56.47 L57.99 59.13 L57.23 59.89 L57.23 61.79 L56.47 63.31 L56.85 63.69 L56.85 64.83 L57.23 64.07 L57.61 64.45 L57.61 65.59 L57.99 65.97 L57.23 67.87 L58.75 64.83 L59.89 63.69 L59.89 63.31 L61.41 61.41 L62.17 59.51 L62.93 58.75 L62.55 57.99 L61.79 57.61 L61.79 57.23 L62.17 56.85 L62.55 57.23 L62.93 56.85 L63.31 57.61 L63.69 56.85 L65.21 59.13 L64.45 57.99 L65.21 56.85 L65.21 54.95 L64.83 54.57 L64.83 53.05 L64.45 52.67 L64.45 49.25 Z M57.23 61.79 L57.61 62.17 L57.61 62.93 L57.23 63.31 L56.85 62.93 L56.85 62.17 Z M57.61 59.51 L57.99 59.89 L57.99 60.65 L57.61 61.03 L57.23 60.65 L57.23 59.89 Z M65.97 45.07 L66.73 45.07 L67.11 45.45 L66.73 45.83 L67.11 46.21 L66.73 46.59 L67.11 46.21 L74.71 46.21 L72.81 46.21 L72.43 45.83 L71.29 45.83 L70.91 45.45 L69.01 45.45 L68.63 45.07 Z M58.75 39.37 L54.57 40.51 L51.53 42.41 L48.87 45.07 L48.87 45.45 L47.35 47.35 L46.59 48.87 L46.59 49.63 L45.83 50.39 L46.21 50.39 L46.59 49.25 L48.49 46.97 L49.25 47.35 L49.25 48.49 L49.25 47.35 L49.63 46.97 L50.39 47.35 L50.77 46.97 L51.15 47.35 L50.77 46.59 L51.15 46.21 L51.53 46.59 L51.91 46.21 L51.91 45.83 L52.67 45.07 L52.29 44.69 L53.05 44.31 L56.85 40.51 Z M67.87 25.31 L64.83 28.73 L66.73 29.49 L69.39 32.53 L69.01 33.29 L68.63 32.91 L69.77 33.67 L69.39 33.29 L69.77 32.91 L69.39 32.53 L69.01 28.73 L68.63 28.35 L68.63 27.21 L68.25 26.83 Z", "M42.03 56.85 L42.03 57.61 L41.65 57.99 L42.03 57.61 L42.41 57.99 L42.03 58.75 L42.79 59.13 L42.41 59.51 L43.17 59.89 L42.79 60.27 L43.17 59.89 L43.93 60.65 L43.55 61.41 L45.83 63.69 L44.69 62.55 L45.83 61.79 L47.35 63.31 L48.11 63.31 L48.49 63.69 L50.01 63.69 L50.39 64.07 L52.67 64.07 L53.05 63.69 L53.43 64.07 L54.57 64.07 L54.95 63.69 L55.71 64.07 L56.09 63.31 L56.47 63.69 L56.47 65.21 L56.85 65.59 L56.85 69.01 L57.23 68.25 L56.85 67.49 L57.23 67.11 L57.61 67.49 L57.23 67.11 L57.61 66.35 L57.99 66.73 L57.23 65.59 L57.23 64.45 L56.85 65.21 L56.47 64.83 L56.47 63.69 L56.09 63.31 L55.33 60.27 L53.43 57.61 L52.67 57.61 L49.25 61.03 L48.11 62.93 L47.35 63.31 L44.69 60.27 L43.17 57.23 L43.17 56.47 L42.79 56.09 Z M56.47 53.05 L57.61 55.71 L57.61 59.13 L57.61 56.47 L57.99 56.09 L58.37 56.47 L58.75 56.09 L59.51 56.47 L59.89 55.71 L60.27 56.09 L58.75 54.57 L58.37 54.57 Z M51.53 46.21 L50.77 47.35 L50.39 46.97 L50.01 47.35 L49.25 46.97 L49.63 47.35 L49.63 48.49 L49.25 48.87 L48.49 47.35 L48.87 47.73 L48.87 48.87 L49.25 49.25 L48.49 50.01 L48.87 50.77 L49.63 50.01 L49.63 49.25 Z M48.49 50.01 L48.87 49.63 L49.25 50.39 L48.87 50.77 Z M67.87 46.59 L67.11 46.59 L66.35 45.83 L66.73 45.45 L64.45 45.07 L64.07 45.45 L61.41 45.45 L61.03 45.83 L59.89 45.83 L55.33 47.73 L59.89 46.97 L60.27 47.73 L59.51 48.11 L59.13 48.87 L59.51 48.49 L59.89 48.87 L62.93 48.87 L63.31 49.25 L64.07 49.25 L64.45 48.87 L64.83 49.25 L64.83 50.01 L64.45 48.49 L64.83 48.11 L65.21 48.49 L65.21 48.11 L66.35 46.97 Z M64.45 29.11 L64.45 29.49 L65.21 30.25 L67.11 31.39 L66.73 31.77 L67.11 31.39 L67.49 32.15 L69.01 32.91 L68.25 31.39 L66.73 29.87 L65.21 29.11 Z", "M42.79 59.89 L43.17 60.65 L46.21 63.69 L50.39 66.35 L53.43 69.01 L54.19 68.25 L56.09 68.25 L56.47 67.87 L56.09 63.69 L55.71 64.45 L55.33 64.07 L54.57 64.45 L53.43 64.45 L53.05 64.07 L52.67 64.45 L48.49 64.07 L48.11 63.69 L47.35 63.69 L45.83 62.17 L45.07 62.55 Z M64.07 29.87 L65.21 30.63 L64.83 31.01 L65.21 30.63 L65.97 31.39 L66.73 31.39 L67.11 31.77 Z", "M56.47 68.25 L56.09 68.63 L54.19 68.63 L53.81 69.39 L54.19 69.77 L54.95 69.39 L56.47 69.39 Z M76.99 42.79 L77.37 43.93 L78.13 44.31 L78.51 43.93 L78.51 42.79 Z M64.07 37.47 L67.87 40.51 L68.63 40.51 L69.01 40.89 L71.67 40.89 L72.43 41.27 L69.77 38.61 L67.49 38.23 L67.11 37.85 Z M66.73 38.99 L67.11 38.61 L69.01 38.61 L70.53 40.13 L70.53 40.51 L70.15 40.89 L69.01 40.89 Z M54.95 26.83 L54.95 28.35 L54.57 28.73 L54.57 33.29 L54.95 33.67 L54.95 34.81 L55.71 36.33 L56.47 35.57 L56.47 34.43 L56.09 34.05 L56.09 32.15 L55.71 31.77 L55.71 30.25 L56.09 29.87 L56.85 29.87 L59.13 31.01 L57.99 29.87 L57.99 29.49 L55.33 26.83 Z", "M60.65 67.11 L60.65 72.43 L61.03 73.19 L62.17 73.95 L80.03 73.95 L81.55 72.05 L81.55 67.11 L81.17 66.73 L79.27 66.73 L78.89 67.11 L78.89 70.91 L78.13 71.67 L63.69 71.67 L63.31 71.29 L63.31 67.11 L62.93 66.73 L61.03 66.73 Z M69.77 53.81 L69.01 54.57 L69.39 54.95 L69.39 55.71 L69.01 56.09 L69.39 56.47 L69.39 62.55 L69.01 62.93 L64.83 62.93 L64.83 63.31 L68.25 66.73 L68.25 67.11 L70.91 69.77 L71.29 69.77 L74.33 66.73 L74.33 66.35 L77.37 63.31 L77.37 62.93 L73.57 62.93 L73.19 62.55 L73.19 54.57 L72.43 53.81 Z M67.49 38.99 L67.87 39.75 L68.63 40.13 L69.77 40.13 L69.01 39.37 Z M56.47 30.63 L56.47 32.91 L56.85 33.29 L56.85 34.43 L57.23 35.19 L59.89 33.67 L61.79 33.29 L61.41 33.29 L59.89 31.77 L58.37 31.39 L57.23 30.63 Z"]
+K = ['M33 29 L43 29 L43 49 L64 29 L78 29 L54 53 L80 79 L66 79 L43 57 L43 79 L33 79 Z', 'M33 29 L43 29 L43 39 L33 39 Z']
+KANA = ['M43 25 L52 23 L56 40 L76 36 L78 44 L58 48 L61 58 L81 54 L83 62 L63 66 L67 83 L58 85 L54 68 L31 73 L29 65 L52 60 L49 50 L32 54 L30 46 L47 42 Z', 'M43 25 L52 23 L54 32 L45 34 Z']
+FACE = ['M24 27 L42 39 L54 35 L66 39 L84 27 L80 56 L72 70 L54 83 L36 70 L28 56 Z', 'M24 27 L43 47 L54 56 L65 47 L84 27 L80 56 L68 68 L54 83 L40 68 L28 56 Z', 'M32 49 L45 53 L50 62 L39 58 Z M76 49 L63 53 L58 62 L69 58 Z', 'M49 70 L59 70 L54 76 Z']
+# IDs are intentionally the old storage keys; names and images are now Kitsura.
 ICONS = [
-    # id, tile, builder
-    ("teal", TEAL, lambda t: train(t, LIME, CYAN)),
-    ("all-dark", VOID, lambda t: train(t, LIME, CYAN)),
-    ("lime", LIME, lambda t: train(t, TEAL, "#00626B")),
-    ("cyan", CYAN, lambda t: train(t, TEAL, "#05070A")),
-    ("mono", CARD, lambda t: train(t, MUTED, MUTED)),
-    ("mono-black", VOID, lambda t: train(t, "#E9EEF2", "#E9EEF2")),
-    ("mono-white", "#F3F4F1", lambda t: train(t, VOID, VOID)),
-    ("mono-gray", MUTED, lambda t: train(t, VOID, VOID)),
-    ("m-keycap-teal", TEAL, lambda t: m_keycap(t, None, "#5E9A1F", LIME, TEAL)),
-    ("m-keycap-lime", LIME, lambda t: m_keycap(t, VOID, "#123B42", TEAL, LIME)),
-    ("m-keycap-light", "#E7ECE3", lambda t: m_keycap(t, TEAL, "#B9C6B6", "#FFFFFF", TEAL)),
-    ("m-keycap-mono", BORDER, lambda t: m_keycap(t, None, "#9AA3AD", "#E6EAEE", VOID)),
-    ("m-keycap-cyan", VOID, lambda t: m_keycap(t, None, "#008C94", CYAN, VOID)),
-    ("m-bare-lime", LIME, lambda t: m_bare(t, VOID)),
-    ("m-bare-teal", TEAL, lambda t: m_bare(t, LIME)),
-    ("m-bare-mono", VOID, lambda t: m_bare(t, "#E9EEF2")),
-    ("nose", TEAL, lambda t: train_nose(t, LIME, CYAN)),
-    ("dash", VOID, lambda t: train_dash(t, LIME, CYAN)),
-    ("crt", "#06140B", lambda t: train(t, "#4DFF7C", "#22B455")),
-    ("amber", "#1A1206", lambda t: train(t, "#FFB000", "#FF7A1A")),
+    ("teal", "fox", "07121F", ["F0F8FF","97DAF8","55A0D0","1C5785","07121F","00E6FF"]),
+    ("all-dark", "fox", "020509", ["DCE8F3","9EB4C8","637C92","314B63","020509","00D9FF"]),
+    ("lime", "fox", "124B80", ["FFFFFF","BEE9FF","83C8FF","2D6FA4","07121F","00D9FF"]),
+    ("cyan", "fox", "00D9FF", ["07121F","124B80","205F8D","101D2B","F0F8FF","07121F"]),
+    ("mono", "fox", "101D2B", ["B8C4CE","8798A8","667789","3B4C5D","07121F","F0F8FF"]),
+    ("mono-black", "fox", "05070A", ["FFFFFF","DDDDDD","AAAAAA","666666","05070A","FFFFFF"]),
+    ("mono-white", "fox", "F0F8FF", ["101D2B","264965","477A9C","83C8FF","F0F8FF","124B80"]),
+    ("mono-gray", "fox", "B8C4CE", ["07121F","233B50","46647C","69869C","B8C4CE","07121F"]),
+    ("m-keycap-teal", "k", "07121F", ["F0F8FF","00D9FF"]),
+    ("m-keycap-lime", "k", "124B80", ["F0F8FF","83C8FF"]),
+    ("m-keycap-light", "k", "F0F8FF", ["124B80","00697A"]),
+    ("m-keycap-mono", "k", "101D2B", ["B8C4CE","F0F8FF"]),
+    ("m-keycap-cyan", "k", "00D9FF", ["07121F","124B80"]),
+    ("m-bare-lime", "kana", "07121F", ["00D9FF","F0F8FF"]),
+    ("m-bare-teal", "kana", "124B80", ["F0F8FF","83C8FF"]),
+    ("m-bare-mono", "kana", "05070A", ["F0F8FF","B8C4CE"]),
+    ("nose", "face", "07121F", ["F0F8FF","83C8FF","07121F","00D9FF"]),
+    ("dash", "face", "124B80", ["F0F8FF","83C8FF","07121F","00D9FF"]),
+    ("crt", "face", "101D2B", ["B8C4CE","526C85","07121F","F0F8FF"]),
+    ("amber", "face", "F0F8FF", ["124B80","83C8FF","07121F","00697A"]),
 ]
-IDS = [i[0] for i in ICONS]
-SCANLINES = {"crt": "#0B2214"}
-
-def rid(icon_id):
-    return icon_id.replace("-", "_")
-def name(icon_id):
-    return f"ic_launcher_alt_{rid(icon_id)}"
-
-def tile_layers(icon_id, tile):
-    """Background layers: the 108 tile (and for CRT its scanlines) as (fill, d, evenodd, transform)."""
-    out = [(tile, "M0 0H108V108H0Z", False, "")]
-    if icon_id in SCANLINES:
-        out.append((SCANLINES[icon_id], " ".join(rect(0, y, 108, 1.5) for y in range(0, 108, 4)), False, ""))
-    return out
-
-# ---- VectorDrawable writers ------------------------------------------------------------------
-NS = 'xmlns:android="http://schemas.android.com/apk/res/android"'
-HEAD = '<?xml version="1.0" encoding="utf-8"?>\n<!-- Generated by scripts/build-app-icons.py. Do not edit. -->\n'
-def n3(v):
-    return num(v, 3)
-
-def vd_path(fill, d, eo, indent):
-    ft = ' android:fillType="evenOdd"' if eo else ""
-    return f'{indent}<path android:fillColor="{fill}"{ft} android:pathData="{compact(d)}"/>\n'
-
-def group_attrs(tf):
-    s, tx, ty = parse_tf(tf)
-    return (f'android:translateX="{n3(tx)}" android:translateY="{n3(ty)}" '
-            f'android:scaleX="{num(s, 5)}" android:scaleY="{num(s, 5)}"')
-
-def vd_layers(layers, indent="    "):
-    """Layers as <path> (no transform) or <group> + <path> (translate + uniform scale)."""
-    out = ""
-    for fill, d, eo, tf in layers:
-        if not tf:
-            out += vd_path(fill, d, eo, indent)
-            continue
-        out += f'{indent}<group {group_attrs(tf)}>\n{vd_path(fill, d, eo, indent + "    ")}{indent}</group>\n'
-    return out
-
-def vd(layers, size_dp=108, viewport=108, inner_translate=0):
-    head = (f'{HEAD}<vector {NS}\n    android:width="{size_dp}dp"\n    android:height="{size_dp}dp"\n'
-            f'    android:viewportWidth="{viewport}"\n    android:viewportHeight="{viewport}">\n')
-    if inner_translate:
-        body = (f'    <group android:translateX="{inner_translate}" android:translateY="{inner_translate}">\n'
-                f'{vd_layers(layers, "        ")}    </group>\n')
-    else:
-        body = vd_layers(layers)
-    return head + body + "</vector>\n"
-
-def color_name(hexv):
-    return f"ic_launcher_alt_bg_{hexv.lstrip('#').upper()}"
-
-def adaptive(bg_ref, fg, mono):
-    return (f'{HEAD}<adaptive-icon {NS}>\n'
-            f'    <background android:drawable="{bg_ref}" />\n'
-            f'    <foreground android:drawable="@drawable/{fg}" />\n'
-            f'    <monochrome android:drawable="@drawable/{mono}" />\n'
-            f'</adaptive-icon>\n')
-
-# ---- previews.ts -----------------------------------------------------------------------------
-def write(path, text):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w") as f:
-        f.write(text)
-
-def main():
-    for sub in ("drawable", "mipmap-anydpi", "mipmap-anydpi-v26", "values"):
-        d = os.path.join(OUT, sub)
-        if os.path.isdir(d):
-            for fn in os.listdir(d):
-                if fn.startswith("ic_launcher_alt_"):
-                    os.remove(os.path.join(d, fn))
-    files, colors, preview_rows = {}, {}, {}
-    owner = {}                       # drawable text -> the resource name it was first written under
-    def share(text, wanted):
-        """Write a drawable once; later icons with the same content reuse the first name."""
-        if text not in owner:
-            owner[text] = wanted
-            files[f"drawable/{wanted}.xml"] = text
-        return owner[text]
-    for icon_id, tile, build in ICONS:
-        layers, mono, mkey = build(tile)
-        r, base = rid(icon_id), name(icon_id)
-        bg = tile_layers(icon_id, tile)
-        fg = share(vd(layers), f"{base}_fg")
-        mn = share(vd([("#FFFFFF", d, eo, tf) for d, eo, tf in mono]), f"ic_launcher_alt_mono_{mkey}")
-        if len(bg) == 1:             # one solid colour: a <color> resource, not a vector
-            colors[color_name(tile)] = tile.upper()
-            bg_ref = f"@color/{color_name(tile)}"
-        else:
-            bg_ref = f"@drawable/{share(vd(bg), f'{base}_bg')}"
-        files[f"mipmap-anydpi-v26/{base}.xml"] = adaptive(bg_ref, fg, mn)
-        # API 24-25: tile + artwork in one 48dp vector whose viewport is the middle 72 of 108.
-        files[f"mipmap-anydpi/{base}.xml"] = vd(bg + layers, size_dp=48, viewport=72, inner_translate=-18)
-        preview_rows[icon_id] = bg + layers
-    files["values/ic_launcher_alt_colors.xml"] = (
-        f'{HEAD}<resources>\n' + "".join(f'    <color name="{k}">{colors[k]}</color>\n' for k in sorted(colors)) + "</resources>\n")
-    total = 0
-    for rel, text in files.items():
-        write(os.path.join(OUT, rel), text)
-        total += len(text.encode())
-
-    # previews.ts: each distinct shape and transform once, then one row of [fill, shape, evenodd, transform?] per icon.
-    shapes, tfs = {}, {}
-    def sref(table, key, prefix):
-        if key not in table: table[key] = f"{prefix}{len(table)}"
-        return table[key]
-    rows = []
-    for icon_id, layers in preview_rows.items():
-        parts = []
-        for fill, d, eo, tf in layers:
-            row = f"['{fill}', {sref(shapes, compact(d), 'd')}, {'true' if eo else 'false'}"
-            if tf:
-                s_, tx_, ty_ = parse_tf(tf)
-                row += f", {sref(tfs, tf, 't')}"
-            parts.append(row + "]")
-        rows.append(f"  '{icon_id}': [\n" + "".join(f"    {p},\n" for p in parts) + "  ],\n")
-    ts = ["// Generated by scripts/build-app-icons.py. Do not edit.\n",
-          "// Preview artwork for Settings > Appearance > App icon, in the same 108 x 108 space as the launcher\n",
-          "// icons. Each shape is written once and shared by every icon that uses it. A layer is\n",
-          "// [fill, shape, evenodd, transform?]; draw it as a <Path transform={transform}>. These colours belong to\n",
-          "// the icons themselves, not to the app theme.\n\n"]
-    ts += [f"const {n} = '{k}';\n" for k, n in shapes.items()]
-    ts.append("\n")
-    ts += [f"const {n} = '{k}';\n" for k, n in tfs.items()]
-    ts += ["\n/** One filled path: [fill, path data, evenodd, optional SVG transform]. */\n",
-           "export type PreviewLayer = readonly [fill: string, d: string, evenOdd: boolean, transform?: string];\n\n",
-           "/** The part of the 108 square a launcher shows (the middle 72). Draw each preview with this viewBox. */\n",
-           "export const APP_ICON_PREVIEW_VIEWBOX = '18 18 72 72';\n\n",
-           "export const APP_ICON_PREVIEWS: Readonly<Record<string, readonly PreviewLayer[]>> = {\n"]
-    ts += rows
-    ts.append("};\n")
-    text = "".join(ts)
-    write(os.path.join(OUT, "previews.ts"), text)
-    print(f"{len(ICONS)} icons, {len(files)} files, {total} bytes of XML, previews.ts {len(text.encode())} bytes")
-
-if __name__ == "__main__":
-    main()
+IDS = [x[0] for x in ICONS]
+SHAPES={'fox':FOX,'k':K,'kana':KANA,'face':FACE}
+TILE='M0 0 H108 V108 H0 Z'
+NS='http://schemas.android.com/apk/res/android'
+DIRS=['drawable','mipmap-anydpi','mipmap-anydpi-v26','values']
+for d in DIRS:
+    folder=OUT/d;folder.mkdir(parents=True,exist_ok=True)
+    for f in folder.glob('ic_launcher_alt_*.xml'):f.unlink()
+def write(path,text): (OUT/path).write_text(text+'\n')
+def vector(layers,legacy=False):
+    dp,vp=(48,72) if legacy else (108,108)
+    parts=[f'<vector xmlns:android="{NS}" android:width="{dp}dp" android:height="{dp}dp" android:viewportWidth="{vp}" android:viewportHeight="{vp}">']
+    if legacy: parts.append('  <group android:translateX="-18" android:translateY="-18">')
+    for color,path in layers: parts.append(f'    <path android:fillColor="#{color}" android:fillType="evenOdd" android:pathData="{path}" />')
+    if legacy:parts.append('  </group>')
+    return '\n'.join(parts+['</vector>'])
+for shape,paths in SHAPES.items():
+    write(f'drawable/ic_launcher_alt_mono_{shape}.xml',vector([('FFFFFF',paths[0])]))
+colors=sorted(set(x[2] for x in ICONS))
+write('values/ic_launcher_alt_colors.xml','<resources>\n'+'\n'.join(f'  <color name="ic_launcher_alt_bg_{c}">#{c}</color>' for c in colors)+'\n</resources>')
+previews={}
+for id,shape,bg,fg in ICONS:
+    base='ic_launcher_alt_'+id.replace('-','_'); layers=list(zip(fg,SHAPES[shape])); all_layers=[(bg,TILE)]+layers
+    write(f'drawable/{base}_fg.xml',vector(layers))
+    write(f'mipmap-anydpi/{base}.xml',vector(all_layers,True))
+    write(f'mipmap-anydpi-v26/{base}.xml',f'<adaptive-icon xmlns:android="{NS}">\n  <background android:drawable="@color/ic_launcher_alt_bg_{bg}"/>\n  <foreground android:drawable="@drawable/{base}_fg"/>\n  <monochrome android:drawable="@drawable/ic_launcher_alt_mono_{shape}"/>\n</adaptive-icon>')
+    previews[id]=[['#'+c,d,True] for c,d in all_layers]
+# Shared shapes by name: keeps the settings preview small, with no font dependency.
+shape_map={}; table={}
+for id,ls in previews.items():
+    table[id]=[]
+    for c,d,e in ls:
+        if d not in shape_map:shape_map[d]='d'+str(len(shape_map))
+        table[id].append(f'[{json.dumps(c)}, {shape_map[d]}, true]')
+body='// Generated Kitsura vector previews.\n'+''.join(f'const {n} = {json.dumps(d)};\n' for d,n in shape_map.items())
+body+="export type PreviewLayer = readonly [fill: string, d: string, evenOdd: boolean, transform?: string];\nexport const APP_ICON_PREVIEW_VIEWBOX = '18 18 72 72';\nexport const APP_ICON_PREVIEWS: Readonly<Record<string, readonly PreviewLayer[]>> = {\n"
+body+=''.join(f'  {json.dumps(id)}: [{", ".join(ls)}],\n' for id,ls in table.items())+'};'
+write('previews.ts',body)

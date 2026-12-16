@@ -1856,7 +1856,7 @@ object EngineHost {
     }
 
     private const val TREE_STAGING_ONLY =
-        "Maglev can't keep active torrents in this folder. Pick a folder inside Download, or use the default."
+        "Kitsura can't keep active torrents in this folder. Pick a folder inside Download, or use the default."
 
     /**
      * Resolves [target] (`{kind:"default"}` or `{kind:"tree", uri}`) to a directory Maglev can write directly,
@@ -1979,7 +1979,7 @@ object EngineHost {
             if (err != null) {
                 Log.w(TAG, "export copy into the chosen folder failed: $err")
                 return if (err == SafStorageManager.FOLDER_GONE) {
-                    Json.failure("PERMISSION", "Maglev can't write to your download folder. Pick the folder again in Settings.")
+                    Json.failure("PERMISSION", "Kitsura can't write to your download folder. Pick the folder again in Settings.")
                 } else {
                     Json.failure("COPY_FAILED", err)
                 }
@@ -2068,11 +2068,11 @@ object EngineHost {
         // "Pick folder" hands over a SAF tree URI; Rust needs the POSIX path behind it, as Move does.
         var target = dir
         if (dir.startsWith("content://")) {
-            val c = ctx ?: return Json.failure("NOT_READY", "Maglev isn't ready yet.")
+            val c = ctx ?: return Json.failure("NOT_READY", "Kitsura isn't ready yet.")
             val uri = android.net.Uri.parse(dir)
             SafStorageManager.takePersistablePermission(c, uri)
             target = SafStorageManager.treeToPosixPath(uri)
-                ?: return Json.failure("FILES_MISSING", "Maglev can't read that folder directly. Pick a folder on this phone.")
+                ?: return Json.failure("FILES_MISSING", "Kitsura can't read that folder directly. Pick a folder on this phone.")
         }
         val res = call { NativeCore.nativeResolveFiles(id, action, Json.toJson(indices), target) }
         pollNow()
@@ -2410,7 +2410,7 @@ object EngineHost {
                 return Json.failure("INVALID_STATE", "The file is still there")
             }
             DownloadFileCheck.Seen.UNKNOWN ->
-                return Json.failure("STORAGE_UNAVAILABLE", "Maglev can't reach that folder right now")
+                return Json.failure("STORAGE_UNAVAILABLE", "Kitsura can't reach that folder right now")
             DownloadFileCheck.Seen.ABSENT -> {}
         }
         val key = DL_PREFIX + id

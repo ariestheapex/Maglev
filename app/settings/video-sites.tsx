@@ -70,7 +70,7 @@ export default function VideoSitesSettings() {
       <Card>
         <ChipGroup
           label="Video quality"
-          caption="Maglev takes this height, or the closest one below it. Heights that only come as HDR are skipped."
+          caption="Kitsura takes this height, or the closest one below it. Heights that only come as HDR are skipped."
           options={QUALITIES}
           value={prefs.streamQuality}
           onChange={(streamQuality) => setPrefs({ streamQuality })}

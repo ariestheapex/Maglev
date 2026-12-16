@@ -116,7 +116,7 @@ object DebugLog {
         @Suppress("DEPRECATION")
         val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
         return buildString {
-            append("Maglev ").append(info.versionName).append(" (").append(code).append(")\n")
+            append("Kitsura ").append(info.versionName).append(" (").append(code).append(")\n")
             append("Device: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL).append('\n')
             append("Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")")
         }

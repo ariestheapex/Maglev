@@ -20,8 +20,8 @@ import {
 } from './format.ts';
 
 const MESSAGES = {
-  notBackup: "That isn't a Maglev backup.",
-  tooNew: 'This backup is from a newer Maglev. Update the app and try again.',
+  notBackup: "That isn't a Kitsura backup.",
+  tooNew: 'This backup is from a newer Kitsura. Update the app and try again.',
 } as const;
 
 export type ParseResult = { ok: true; backup: Backup } | { ok: false; reason: 'not_backup' | 'too_new'; message: string };

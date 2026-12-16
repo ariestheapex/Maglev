@@ -645,7 +645,7 @@ export default function AddDownloadScreen() {
           primary={{ label: 'Back', onPress: () => setPhase('input') }}
           secondary={
             videoSiteErrorAction(siteCode ?? undefined).secondary === 'browser'
-              ? { label: "Open in Maglev's browser", onPress: () => openBrowser(router, { url: urlRef.current }, 'replace') }
+              ? { label: "Open in Kitsura's browser", onPress: () => openBrowser(router, { url: urlRef.current }, 'replace') }
               : undefined
           }
         />
@@ -671,7 +671,7 @@ export default function AddDownloadScreen() {
             notAFile
               ? { label: 'Paste another link', onPress: () => { setText(''); void handlePaste(); } }
               : siteCode && videoSiteErrorAction(siteCode).secondary === 'browser'
-                ? { label: "Open in Maglev's browser", onPress: () => openBrowser(router, { url: urlRef.current }, 'replace') }
+                ? { label: "Open in Kitsura's browser", onPress: () => openBrowser(router, { url: urlRef.current }, 'replace') }
                 : { label: 'Back', onPress: () => setPhase('input') }
           }
         />

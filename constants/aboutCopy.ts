@@ -9,7 +9,7 @@ export const UPI_ID = 'dayal.28@superyes';
 export const UPI_URL = `upi://pay?pa=${UPI_ID}&pn=${encodeURIComponent('Maglev')}&tn=${encodeURIComponent('Maglev tip')}&cu=INR`;
 
 export const aboutExtrasCopy = {
-  tagline: 'Downloads almost any link: videos, files, magnets and torrents.',
+  tagline: 'Information without boundaries.',
   licence: { title: 'Open-source licence', value: 'GPL-3.0', hint: 'Opens the licence page' },
   releaseNotes: 'Release notes',
   releaseNotesFor: (version: string) => `Release notes for ${version}`,
@@ -36,8 +36,8 @@ export const aboutExtrasCopy = {
   },
   support: {
     // The row on the About list.
-    row: { title: 'Support Maglev', subtitle: 'Help keep it free and ad-free', hint: 'Opens the ways to support Maglev' },
-    sheetTitle: 'Support Maglev',
+    row: { title: 'Support the original project', subtitle: 'Help keep it free and ad-free', hint: 'Opens upstream support options' },
+    sheetTitle: 'Support the original project',
     intro:
       'Maglev is free and open source, with no ads and no paid version. Support pays for the time that goes into fixing bugs, testing on real phones and building what people ask for.',
     sponsors: {
@@ -71,18 +71,18 @@ export const aboutExtrasCopy = {
     },
     ticket: {
       top: 'FREE · NO ADS · OPEN SOURCE',
-      title: 'Enjoying Maglev? Support it',
+      title: 'Support the original project',
       body: 'GitHub Sponsors, Ko-fi or UPI. Every bit keeps it going.',
       stub: 'TIP',
-      label: 'Enjoying Maglev? Support it',
+      label: 'Support the original project',
       hint: 'Opens the support options',
     },
   },
   carousel: {
     region: 'Promotions, 2 items',
     slide: (n: number, total: number, name: string) => `${n} of ${total}: ${name}`,
-    starName: 'Give Maglev a star on GitHub',
-    supportName: 'Support Maglev',
+    starName: 'Star the original project on GitHub',
+    supportName: 'Support the original project',
     indicator: (n: number, total: number) => `Promotions, ticket ${n} of ${total}`,
     position: (n: number, total: number) => `${n} of ${total}`,
   },

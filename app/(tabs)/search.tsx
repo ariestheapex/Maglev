@@ -370,7 +370,7 @@ export default function SearchScreen() {
       }
       if (r.directUrl && !r.magnet) {
         // A plain file over http (a mirror override): the link flow only takes https, and it is not a torrent.
-        show({ tone: 'danger', title: "This link isn't secure, so Maglev won't download it" });
+        show({ tone: 'danger', title: "This link isn't secure, so Kitsura won't download it" });
         return;
       }
       const busyKey = r.infoHash;

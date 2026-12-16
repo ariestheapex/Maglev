@@ -11,11 +11,11 @@ export const REPO_URL = 'https://github.com/Kaos599/Maglev';
 
 const starTicketCopy = {
   top: 'FREE · NO ADS · OPEN SOURCE',
-  title: 'Like Maglev? Give it a star',
+  title: 'Like Kitsura? Give it a star',
   body: 'It takes a second on GitHub and helps others find the app.',
   stub: 'STAR',
-  label: 'Like Maglev? Give it a star on GitHub',
-  hint: 'Opens Maglev on GitHub',
+  label: 'Like Kitsura? Give it a star on GitHub',
+  hint: 'Opens Kitsura on GitHub',
 } as const;
 
 const BURST_STEPS = 4;

@@ -468,7 +468,7 @@ object UpdatePicker {
                 conn.connectTimeout = CONNECT_TIMEOUT_MS
                 conn.readTimeout = READ_TIMEOUT_MS
                 conn.useCaches = false
-                conn.setRequestProperty("User-Agent", "Maglev")
+                conn.setRequestProperty("User-Agent", "Kitsura")
                 conn.setRequestProperty("Accept", "application/octet-stream")
                 val code = conn.responseCode
                 if (code in setOf(301, 302, 303, 307, 308)) {

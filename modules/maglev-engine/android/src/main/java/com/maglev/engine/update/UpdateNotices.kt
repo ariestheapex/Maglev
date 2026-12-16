@@ -23,7 +23,7 @@ object UpdateNotices {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val ch = NotificationChannel(CH_UPDATES, "Updates", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "New Maglev versions and update results"
+            description = "New Kitsura versions and update results"
         }
         nm.createNotificationChannel(ch)
     }
@@ -73,13 +73,13 @@ object UpdateNotices {
      */
     fun show(context: Context, kind: String, version: String, path: String? = null, sha256: String? = null): Boolean {
         when (kind) {
-            "available" -> post(context, ID_AVAILABLE, "Maglev $version is available", null, aboutIntent(context))
+            "available" -> post(context, ID_AVAILABLE, "Kitsura $version is available", null, aboutIntent(context))
             "ready" -> {
                 val about = aboutIntent(context)
                 val action = if (path != null && sha256 != null) installAction(context, version, path, sha256) else about
-                post(context, ID_READY, "Maglev $version is ready", null, about, "Install", action)
+                post(context, ID_READY, "Kitsura $version is ready", null, about, "Install", action)
             }
-            "updated" -> post(context, ID_UPDATED, "Maglev was updated to $version", null, aboutIntent(context))
+            "updated" -> post(context, ID_UPDATED, "Kitsura was updated to $version", null, aboutIntent(context))
             else -> return false
         }
         return true
@@ -89,7 +89,7 @@ object UpdateNotices {
     fun showConfirm(context: Context, version: String?, confirm: Intent) {
         confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val tap = PendingIntent.getActivity(context, 4202, confirm, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        post(context, ID_READY, if (version != null) "Maglev $version is ready" else "Maglev update is ready", null, tap, "Install")
+        post(context, ID_READY, if (version != null) "Kitsura $version is ready" else "Kitsura update is ready", null, tap, "Install")
     }
 
     fun clear(context: Context, kind: String) {

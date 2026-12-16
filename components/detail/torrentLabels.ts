@@ -83,7 +83,7 @@ export interface MoveFailure {
 export function moveFailure(code: string, message?: string): MoveFailure {
   switch (code) {
     case 'PERMISSION':
-      return { text: "Maglev can't write to that folder. Pick another one.", pickAgain: true };
+      return { text: "Kitsura can't write to that folder. Pick another one.", pickAgain: true };
     case 'DISK_FULL':
       return { text: 'Not enough free storage there. Free some space or pick another folder.', pickAgain: true };
     case 'NOT_FOUND':

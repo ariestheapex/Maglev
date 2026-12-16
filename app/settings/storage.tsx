@@ -17,7 +17,7 @@ import { banners, notices, sortByTypeCopy } from '../../constants/copy';
 
 const hideCopy = {
   title: 'Hide from gallery',
-  subtitle: "Photos and video apps won't list Maglev's downloads. Your files stay in the folder.",
+  subtitle: "Photos and video apps won't list Kitsura's downloads. Your files stay in the folder.",
   caption: 'Turning this off shows only new files. Files already hidden show up the next time they are scanned.',
 } as const;
 
@@ -80,7 +80,7 @@ export default function StorageSettings() {
   };
 
   const rootDisplay = folder ? folder.displayName : friendlyPath(storageStatus?.path || defaultStoragePath);
-  const rootLeaf = (folder?.displayName || rootDisplay).split(/[\\/]/).filter(Boolean).pop() || 'Maglev';
+  const rootLeaf = (folder?.displayName || rootDisplay).split(/[\\/]/).filter(Boolean).pop() || 'Kitsura';
   const unwritableFolder =
     sortByType.enabled && !storageStatus?.safLost && !storageStatus?.fallback
       ? storageStatus?.typeFolders?.find((f) => !f.usable) ?? null

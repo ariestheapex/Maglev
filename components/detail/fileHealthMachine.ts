@@ -161,7 +161,7 @@ export function fileHealthBanner(state: FileHealthState): HealthBanner | null {
     const n = state.indices.length;
     return {
       tone: 'warning',
-      title: n === 1 ? '1 file was deleted outside Maglev.' : `${n} files were deleted outside Maglev.`,
+      title: n === 1 ? '1 file was deleted outside Kitsura.' : `${n} files were deleted outside Kitsura.`,
       buttons: [
         { id: 'stop', label: 'Stop downloading them', variant: 'secondary' },
         { id: 'again', label: 'Download again', variant: 'primary' },

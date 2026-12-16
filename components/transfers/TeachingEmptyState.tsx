@@ -5,6 +5,7 @@ import { ThemeColors, radius, spacing, touch, type } from '../../constants/theme
 import { PixelIcon, type PixelIconName } from '../PixelIcon';
 import { Button, PressableScale } from '../ui';
 import { empty } from '../../constants/copy';
+import { MaglevMark } from '../brand/MaglevMark';
 
 export interface TeachingEmptyStateProps {
   /** Opens the add screen, where a link can be typed or pasted. The main button. */
@@ -43,9 +44,7 @@ export function TeachingEmptyState({ onAdd, onOpenFile, onSearch, onBrowse, sear
   const hint = empty.transfers.shareHint;
   return (
     <View style={styles.root} testID="transfers-empty">
-      <View style={styles.tile}>
-        <PixelIcon name="transfers" size={24} color={colors.textMuted} />
-      </View>
+      <MaglevMark height={92} />
       <Text style={styles.title} accessibilityRole="header">
         {empty.transfers.none.title}
       </Text>
@@ -67,7 +66,7 @@ export function TeachingEmptyState({ onAdd, onOpenFile, onSearch, onBrowse, sear
         <PixelIcon name="share" size={16} color={colors.textMuted} />
         <Text style={styles.hintText}>
           {/* The two words to look for in the other app's menus stand out. */}
-          {hint.split(/("Share"|Maglev)/).map((part, i) =>
+          {hint.split(/("Share"|Kitsura)/).map((part, i) =>
             i % 2 === 1 ? <Text key={i} style={styles.hintStrong}>{part}</Text> : part,
           )}
         </Text>

@@ -227,14 +227,14 @@ object BlocklistStore {
         // same addresses, a list under half the size of the one in use is refused and the one in use stays.
         val inUse = info.get()
         if (inUse.source == "downloaded" && inUse.urls.toSet() == clean.toSet() && all.size * 2 < inUse.domains) {
-            throw BlocklistException("LIST_INVALID", "The new list is less than half the size of the one in use, so Maglev kept the one in use.")
+            throw BlocklistException("LIST_INVALID", "The new list is less than half the size of the one in use, so Kitsura kept the one in use.")
         }
         synchronized(writeLock) {
             val d = dir(context)
             if (!d.isDirectory && !d.mkdirs()) throw BlocklistException("INTERNAL", "Couldn't save the list.")
             val updatedAt = System.currentTimeMillis()
             val body = buildString {
-                append("# Maglev block list, updated from your list addresses\n")
+                append("# Kitsura block list, updated from your list addresses\n")
                 append(TIME_LINE).append(updatedAt).append('\n')
                 for (x in all.sorted()) append(x).append('\n')
             }

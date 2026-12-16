@@ -75,12 +75,12 @@ async function main() {
     const map = FS.fontFamilies[style];
     check(`${style}: has every slot`, FS.FONT_SLOTS.every((s) => typeof map[s] === 'string'), Object.keys(map).join(','));
     check(`${style}: every slot is a loaded font`, FS.FONT_SLOTS.every((s) => loaded.has(map[s])), FS.FONT_SLOTS.filter((s) => !loaded.has(map[s])).map((s) => map[s]).join(','));
-    check(`${style}: the wordmark is Silkscreen`, map.brand === 'Silkscreen');
+    check(`${style}: the wordmark follows the chosen style`, map.brand === ({clean:'InterBold',retro:'Silkscreen',mono:'SpaceMonoBold'})[style]);
   }
   const F = FS.fontFamilies;
   check('clean: headings are Inter Bold', F.clean.heading === 'InterBold');
   check('clean: names and numbers are Inter Medium, not Space Mono', F.clean.mono === 'InterMedium' && F.clean.monoBold === 'InterSemiBold');
-  check('clean: Silkscreen only on the wordmark', FS.FONT_SLOTS.filter((s) => F.clean[s] === 'Silkscreen').join() === 'brand');
+  check('clean: no pixel font', FS.FONT_SLOTS.filter((s) => F.clean[s] === 'Silkscreen').length === 0);
   check('retro: today\'s look', F.retro.heading === 'Silkscreen' && F.retro.mono === 'SpaceMono' && F.retro.monoBold === 'SpaceMonoBold' && F.retro.body === 'Inter' && F.retro.bodyStrong === 'InterSemiBold');
   check('mono: Space Mono Bold headings, Space Mono numbers', F.mono.heading === 'SpaceMonoBold' && F.mono.mono === 'SpaceMono' && F.mono.monoBold === 'SpaceMonoBold');
   check('body copy is Inter in every style', FS.FONT_STYLES.every((s) => F[s].body === 'Inter' && F[s].bodyStrong === 'InterSemiBold'));
@@ -91,10 +91,10 @@ async function main() {
   check('retro switches type.mono', T.type.mono.fontFamily === 'SpaceMono' && T.type.heading.fontFamily === 'Silkscreen' && T.fontFamily.monoBold === 'SpaceMonoBold');
   check('type.mono keeps tabular-nums', T.type.mono.fontVariant[0] === 'tabular-nums' && T.type.monoBold.fontVariant[0] === 'tabular-nums');
   T.setActiveFontStyle('mono');
-  check('mono switches type.heading', T.type.heading.fontFamily === 'SpaceMonoBold' && T.type.brand.fontFamily === 'Silkscreen');
+  check('mono switches type.heading', T.type.heading.fontFamily === 'SpaceMonoBold' && T.type.brand.fontFamily === 'SpaceMonoBold');
   T.setActiveFontStyle('nonsense');
   check('a bad style value leaves clean', T.getActiveFontStyle() === 'clean' && T.type.heading.fontFamily === 'InterBold');
-  check('the wordmark token is Silkscreen in every style', FS.FONT_STYLES.every((s) => { T.setActiveFontStyle(s); return T.type.brand.fontFamily === 'Silkscreen'; }));
+  check('the wordmark token follows the selected style', FS.FONT_STYLES.every((s) => { T.setActiveFontStyle(s); return T.type.brand.fontFamily === ({clean:'InterBold',retro:'Silkscreen',mono:'SpaceMonoBold'})[s]; }));
   T.setActiveFontStyle('clean');
 
   const ctx = read('context/ThemeContext.tsx');
@@ -105,7 +105,7 @@ async function main() {
   const brandUsers = walk('app').concat(walk('components')).filter((f) => /type\.brand|fontFamily\.brand|family\.brand/.test(read(f)));
   // 0.15: the About ticket shell (star and support tickets) is a second approved user of the Silkscreen brand face (ticket stamp text).
   // 0.28: the NEW | version badge on the new-feature highlight is a third approved user (Silkscreen plate).
-  check('only HeaderBar and the ticket shell use the brand (wordmark) font (components/HeaderBar.tsx, components/highlight/Station.tsx, components/settings/TicketShell.tsx)', brandUsers.sort().join() === 'components/HeaderBar.tsx,components/highlight/Station.tsx,components/settings/TicketShell.tsx', brandUsers.join(', '));
+  check('only HeaderBar and the ticket shell use the brand (wordmark) font (components/HeaderBar.tsx, components/highlight/Station.tsx, components/settings/TicketShell.tsx)', brandUsers.sort().join() === 'components/HeaderBar.tsx,components/highlight/Station.tsx,components/settings/TicketShell.tsx,components/settings/Wordmark.tsx', brandUsers.join(', '));
   check('no file hardcodes the Silkscreen name outside constants and _layout', walk('app').concat(walk('components'), walk('context'), walk('utils')).every((f) => !/'Silkscreen'/.test(read(f))));
   check('screen titles use the heading slot', /type\.heading/.test(read('components/ui/Screen.tsx')));
 

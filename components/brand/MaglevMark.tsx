@@ -260,7 +260,7 @@ export function LegacyMaglevMark({ height = 96, cruising = false, tappable = fal
   // In flight the train crosses its neighbours, so it draws over them.
   const box = { width, height, zIndex: shot ? 1 : 0 };
   // Still an image to a screen reader: the tap is a flourish, not a control.
-  const a11y = { accessible: true, accessibilityRole: 'image', accessibilityLabel: 'Maglev' } as const;
+  const a11y = { accessible: true, accessibilityRole: 'image', accessibilityLabel: 'Kitsura' } as const;
 
   return tappable ? (
     <Pressable ref={root} style={box} onPress={onPress} onLayout={onLayout} hitSlop={hitSlopFor(width, height)} {...a11y}>
@@ -278,7 +278,7 @@ export function MaglevMark({
 }: MaglevMarkProps) {
   return (
     <KitsuraImage
-      source={require('../../assets/kitsura-icon.png')}
+      source={require('../../assets/kitsura-mark.png')}
       style={{ width: height, height: height }}
       resizeMode="contain"
       accessibilityLabel="Kitsura"

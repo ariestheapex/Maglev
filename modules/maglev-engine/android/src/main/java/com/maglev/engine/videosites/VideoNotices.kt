@@ -36,7 +36,7 @@ object VideoNotices {
         if (nm.getNotificationChannel(CH_PROBLEMS) != null) return
         nm.createNotificationChannel(
             NotificationChannel(CH_PROBLEMS, "Problems", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "A video Maglev couldn't add, and why"
+                description = "A video Kitsura couldn't add, and why"
             },
         )
         com.maglev.engine.service.Notifications.ensureChannels(c)

@@ -102,7 +102,7 @@ object RestartPrefs {
 /** Android side of the restart-after-boot rules. Every entry point (boot, package update, sticky restart) runs [run]. */
 object RestartEntry {
     private const val TAG = "MaglevRestart"
-    const val STOPPED_NOTICE = "Maglev was stopped by Android. Downloads resumed."
+    const val STOPPED_NOTICE = "Kitsura was stopped by Android. Downloads resumed."
 
     fun run(context: Context, kind: RestartEntryKind) {
         val c = context.applicationContext

@@ -80,7 +80,7 @@ async function main() {
     const legacy = read(`${res}/${legacyFile}`);
     check(`${id}: API 24-25 icon is one 48dp vector over a 72 viewport`, /<vector/.test(legacy) && /android:width="48dp"/.test(legacy) && /android:viewportWidth="72"/.test(legacy));
   }
-  check('monochrome drawables are shared per shape (5 shapes for 20 icons)', monoSeen.size === 5, [...monoSeen].join(','));
+  check('monochrome drawables are shared per shape (4 shapes for 20 icons)', monoSeen.size === 4, [...monoSeen].join(','));
   const allFiles = ['drawable', 'mipmap-anydpi', 'mipmap-anydpi-v26', 'values'].flatMap((d) => fs.readdirSync(path.join(root, res, d)).map((f) => `${d}/${f}`));
   const orphans = allFiles.filter((f) => !used.has(f));
   check('every generated resource is used by some icon, none is left over', orphans.length === 0, orphans.join(','));
@@ -181,7 +181,7 @@ async function main() {
 
   // ---- picker and copy
   const copy = await import('../constants/copy.ts');
-  check('copy has the picker caption', /leave Maglev/.test(copy.appIconCopy.hint) && copy.appIconCopy.hint.split(/\s+/).length <= 16 && /\.$/.test(copy.appIconCopy.hint));
+  check('copy has the picker caption', /leave Kitsura/.test(copy.appIconCopy.hint) && copy.appIconCopy.hint.split(/\s+/).length <= 16 && /\.$/.test(copy.appIconCopy.hint));
   check('accessibility label reads "Teal app icon, selected"', copy.appIconCopy.a11y('Teal', true) === 'Teal app icon, selected' && copy.appIconCopy.a11y('Teal', false) === 'Teal app icon');
   const ui = read('components/settings/AppIconSection.tsx');
   check('picker is Android only', /Platform\.OS !== 'android'\) return null/.test(ui));
