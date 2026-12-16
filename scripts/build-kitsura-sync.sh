@@ -13,6 +13,10 @@ build() (
   name=$1 repo=$2 tag=$3 pkg=$4
   git clone --depth 1 --branch "$tag" "https://github.com/$repo.git" "$work/$name" || exit 1
   cd "$work/$name" || exit 1
+  if [[ "$name" == syncthing ]]; then
+    env -u CC -u CXX GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go run build.go assets || exit 1
+  fi
+
   git rev-parse HEAD
   go build -mod=readonly -trimpath -buildmode=pie -ldflags='-s -w -linkmode=external -extldflags=-Wl,-z,max-page-size=16384' -o "$work/$name.bin" "$pkg" || exit 1
   "$llvm/llvm-readelf" -h "$work/$name.bin" | grep -E 'Machine:.*AArch64' || exit 1

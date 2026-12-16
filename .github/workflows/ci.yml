@@ -368,10 +368,51 @@ jobs:
         continue-on-error: true
         run: bash scripts/build-kitsura-sync.sh
 
+      - name: Cache verified engine downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            /tmp/kitsura-aria2
+            /tmp/kitsura-nzbget
+          key: kitsura-engines-${{ hashFiles('engines/aria2/artifacts.sha256', 'scripts/fetch-kitsura-nzbget.py') }}
+
       - name: Stage Kitsura download engines
+        shell: bash
         run: |
+          set -euo pipefail
+          mkdir -p /tmp/kitsura-aria2 /tmp/kitsura-nzbget
+
+          fetch() {
+            local target="$1" digest="$2"
+            shift 2
+            if printf '%s  %s\n' "$digest" "$target" | sha256sum -c --status; then
+              return 0
+            fi
+            rm -f "$target" "$target.part"
+            for url in "$@"; do
+              if curl -fLsS --retry 2 --retry-max-time 45 --connect-timeout 15 --max-time 120 "$url" -o "$target.part"; then
+                if printf '%s  %s\n' "$digest" "$target.part" | sha256sum -c --status; then
+                  mv "$target.part" "$target"
+                  return 0
+                fi
+              fi
+              rm -f "$target.part"
+            done
+            echo "Verified download failed: $target"
+            return 1
+          }
+
+          for artifact in aria2c library; do
+            digest=$(awk -v n="$artifact.aar" '$2==n {print $1}' engines/aria2/artifacts.sha256)
+            suffix="io/github/junkfood02/youtubedl-android/$artifact/0.18.1/$artifact-0.18.1.aar"
+            fetch "/tmp/kitsura-aria2/$artifact.aar" "$digest" "https://repo.maven.apache.org/maven2/$suffix" "https://repo1.maven.org/maven2/$suffix" "https://maven-central.storage-download.googleapis.com/maven2/$suffix"
+          done
+
+          installer=/tmp/kitsura-nzbget/nzbget.run
+          fetch "$installer" a9b6b58f74a0411a75aa2a285a002583b7db6d1f2344b596910411927f0a9b9e "https://github.com/nzbgetcom/nzbget/releases/download/v26.3/nzbget-26.3-bin-android.run"
+
           python3 scripts/stage-kitsura-aria2.py --stage
-          python3 scripts/fetch-kitsura-nzbget.py --stage arm64-v8a
+          python3 scripts/fetch-kitsura-nzbget.py --installer "$installer" --stage arm64-v8a
           test -s modules/maglev-engine/android/src/main/jniLibs/arm64-v8a/libkitsura_aria2.so
           test -s modules/maglev-engine/android/src/main/jniLibs/arm64-v8a/libkitsura_nzbget.so
           unzip -t modules/maglev-engine/android/src/main/assets/kitsura-aria2/arm64-v8a.zip
