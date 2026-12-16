@@ -135,6 +135,23 @@ class KitsuraSoulseekModule : Module() {
         }
         AsyncFunction("stopSharing") { synchronized(lock) { session?.stopSharing(); true } }
         AsyncFunction("shareCount") { synchronized(lock) { session?.shareCount() ?: 0 } }
+        AsyncFunction("exportToFolder") { id: String, destination: String ->
+            val context = checkNotNull(appContext.reactContext)
+            val item = synchronized(lock) {
+                val found = batch.firstOrNull { it.id == id } ?: error("Download no longer in queue")
+                check(found.state == "completed" && !found.exporting)
+                found.exporting = true
+                found
+            }
+            try {
+                val name = if (item.name == "payload.part") "download.part.file" else item.name
+                val file = File(checkNotNull(item.file.parentFile), name)
+                check(file.isFile && file.length() == item.size)
+                val count = com.maglev.engine.storage.CompletedExport.export(context,destination,listOf(file to name))
+                synchronized(lock) { item.exported = true }
+                count
+            } finally { synchronized(lock) { item.exporting = false } }
+        }
         AsyncFunction("exportDownload") { id: String ->
             exportDownload(id)
         }

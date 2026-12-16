@@ -121,6 +121,16 @@ class KitsuraUsenetModule : Module() {
         AsyncFunction("importNzb") { uri:String, name:String -> synchronized(lock) { val parsed=Uri.parse(uri); require(parsed.scheme=="content" || (parsed.scheme=="file" && File(requireNotNull(parsed.path)).canonicalPath.startsWith(context.cacheDir.canonicalPath+File.separator))); enqueue(name,bounded(requireNotNull(context.contentResolver.openInputStream(parsed)),8*1024*1024)) } }
         AsyncFunction("downloadNzb") { name:String, endpoint:String, link:String -> synchronized(lock) { fetchNzb(name,endpoint,link) } }
         AsyncFunction("snapshot") { synchronized(lock) { val result=JSONObject().put("queue",rpc("listgroups")).put("status",rpc("status")); result.toString() } }
+        AsyncFunction("history") { synchronized(lock) { (rpc("history", JSONArray().put(false)) as JSONArray).toString() } }
+        AsyncFunction("exportCompleted") { id: Int, destination: String -> synchronized(lock) {
+            require(id > 0)
+            val history = rpc("history", JSONArray().put(false)) as JSONArray
+            val row = (0 until history.length()).map { history.getJSONObject(it) }.firstOrNull { it.optInt("NZBID") == id } ?: error("Download no longer in history")
+            check(row.optString("Status") == "SUCCESS/ALL") { "Download not fully successful" }
+            val file = com.maglev.engine.storage.CompletedExport.verified(File(root,"completed"),row.getString("DestDir"))
+            check(file.isDirectory)
+            com.maglev.engine.storage.CompletedExport.export(context,destination,listOf(file to file.name))
+        } }
         AsyncFunction("edit") { command:String,id:Int -> synchronized(lock) { require(command in setOf("GroupPause","GroupResume","GroupDelete") && id>0); rpc("editqueue",JSONArray().put(command).put("").put(JSONArray().put(id))) == true } }
         OnDestroy { synchronized(lock) { stop() } }
     }

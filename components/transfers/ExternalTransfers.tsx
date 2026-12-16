@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, Pressable, ScrollView, Alert } from 'react-native';
+import { Directory } from 'expo-file-system';
 import { ariaNative, type AriaSnapshot } from '../../utils/search/ariaNative';
 import { soulseek, type SoulseekTransfer } from '../../utils/search/soulseekNative';
 import { usenetNative, type NzbSnapshot } from '../../utils/search/usenetNative';
@@ -23,7 +24,12 @@ async function read(network: Network): Promise<Result> {
       if (!usenetNative || !await usenetNative.available()) return empty('Native engine unavailable');
       if (!await usenetNative.running()) return empty('Engine stopped');
       const s = JSON.parse(await usenetNative.snapshot()) as NzbSnapshot;
-      return { network, status: s.status.DownloadPaused ? 'Engine paused' : 'Engine running', speed: number(s.status.DownloadRate), rows: s.queue.map(r => ({ id: String(r.NZBID), name: r.NZBName, state: r.Status, total: number(r.FileSizeMB) * 1048576, done: Math.max(0, number(r.FileSizeMB) - number(r.RemainingSizeMB)) * 1048576 })) };
+      const rows: Row[] = s.queue.map(r => ({ id: String(r.NZBID), name: r.NZBName, state: r.Status, total: number(r.FileSizeMB) * 1048576, done: Math.max(0, number(r.FileSizeMB) - number(r.RemainingSizeMB)) * 1048576 }));
+      try {
+        const history = JSON.parse(await usenetNative.history()) as {NZBID:number;NZBName:string;Status:string;FileSizeMB:number}[];
+        for (const r of history.slice(0,100)) if (!rows.some(x=>x.id===String(r.NZBID))) rows.push({id:String(r.NZBID),name:r.NZBName,state:r.Status,total:number(r.FileSizeMB)*1048576,done:r.Status==='SUCCESS/ALL'?number(r.FileSizeMB)*1048576:0});
+      } catch { /* Queue remains usable if history is unavailable. */ }
+      return { network, status: s.status.DownloadPaused ? 'Engine paused' : 'Engine running', speed: number(s.status.DownloadRate), rows };
     }
     if (!ariaNative || !await ariaNative.available()) return empty('Native engine unavailable');
     if (!await ariaNative.running()) return empty('Engine stopped');
@@ -47,9 +53,11 @@ export function ExternalTransfers({ focused }: { focused: boolean }) {
       if (state === 'downloading') return ['Cancel'];
       if (state === 'completed') return ['Export'];
     } else if (n === 'aria2') {
+      if (state === 'complete') return ['Export'];
       if (state === 'active' || state === 'waiting') return ['Pause', 'Cancel'];
       if (state === 'paused') return ['Resume', 'Cancel'];
     } else if (n === 'Usenet') {
+      if (state === 'success/all') return ['Export'];
       if (state === 'downloading' || state === 'queued') return ['Pause', 'Cancel'];
       if (state === 'paused') return ['Resume', 'Cancel'];
     }
@@ -65,10 +73,19 @@ export function ExternalTransfers({ focused }: { focused: boolean }) {
       const latest = await read(n);
       const row = latest.rows.find(item => item.id === r.id);
       if (!row || !actions(n, row).includes(a)) throw new Error('Transfer changed');
+      if (a === 'Export') {
+        let destination: Directory;
+        try { destination = await Directory.pickDirectoryAsync(); } catch { return; }
+        const count = n === 'Soulseek' && soulseek ? await soulseek.exportToFolder(r.id,destination.uri)
+          : n === 'aria2' && ariaNative ? await ariaNative.exportCompleted(r.id,destination.uri)
+          : n === 'Usenet' && usenetNative ? await usenetNative.exportCompleted(Number(r.id),destination.uri)
+          : 0;
+        if (!count) throw new Error('No files exported');
+        Alert.alert('Export complete',count+' file(s) copied. Originals retained.');
+        return;
+      }
       if (n === 'Soulseek' && soulseek) {
-        const ok = a === 'Export'
-          ? await soulseek.exportDownload(r.id)
-          : await soulseek.cancelActive(r.id);
+        const ok = await soulseek.cancelActive(r.id);
         if (!ok) throw new Error('Action rejected');
       } else if (n === 'aria2' && ariaNative) {
         await ariaNative.edit(a === 'Pause' ? 'pause' : a === 'Resume' ? 'unpause' : 'remove', r.id);
@@ -79,7 +96,7 @@ export function ExternalTransfers({ focused }: { focused: boolean }) {
         throw new Error('Engine unavailable');
       }
     } catch {
-      setError('Transfer action failed. Check its current status and try again.');
+      setError('Transfer action failed. Check its status, destination access, free space and filename conflicts. An interrupted export may leave partial files.');
     } finally {
       lock.current = false;
       setBusy(false);

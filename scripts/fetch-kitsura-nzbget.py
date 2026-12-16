@@ -63,6 +63,7 @@ def main():
             for abi in abis:
                 binary=files[f'nzbget-{ARCH[abi]}'];sha=hashlib.sha256(binary.read_bytes()).hexdigest()
                 subprocess.run(['bash',str(ROOT/'scripts/stage-kitsura-nzbget.sh'),abi,str(binary),sha],cwd=ROOT,check=True)
+            (ROOT/'engines/usenet').mkdir(parents=True,exist_ok=True)
             (ROOT/'engines/usenet/staged-binaries.json').write_text(json.dumps({'asset':URL,'archive_sha256':SHA,'source':f'https://github.com/nzbgetcom/nzbget/tree/{TAG}','files':manifest},indent=2)+'\n')
         print('All requested ELF checks passed. Helpers inspected only; Android runtime and licensing checks pending.')
 if __name__=='__main__': main()

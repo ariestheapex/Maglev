@@ -103,6 +103,21 @@ class KitsuraAriaModule : Module() {
             val keys=JSONArray(listOf("gid","status","totalLength","completedLength","downloadSpeed","errorCode","files"))
             JSONObject().put("active",rpc("tellActive",JSONArray().put(keys))).put("waiting",rpc("tellWaiting",JSONArray().put(0).put(50).put(keys))).put("stopped",rpc("tellStopped",JSONArray().put(0).put(50).put(keys))).toString()
         } }
+        AsyncFunction("exportCompleted") { gid: String, destination: String -> synchronized(lock) {
+            require(gid.matches(Regex("[0-9a-fA-F]{16}")))
+            val row = rpc("tellStatus", JSONArray().put(gid).put(JSONArray(listOf("status", "files")))) as JSONObject
+            check(row.getString("status") == "complete") { "Download is not complete" }
+            val list = row.getJSONArray("files")
+            val files = (0 until list.length()).mapNotNull { i ->
+                val entry = list.getJSONObject(i)
+                if (entry.optString("selected") != "true") null else {
+                    val file = com.maglev.engine.storage.CompletedExport.verified(File(root,"downloads"),entry.getString("path"))
+                    check(file.isFile && file.length() == entry.getString("length").toLong() && entry.getString("completedLength") == entry.getString("length"))
+                    file to file.name
+                }
+            }
+            com.maglev.engine.storage.CompletedExport.export(context,destination,files)
+        } }
         AsyncFunction("edit") { command: String, gid: String -> synchronized(lock) {
             require(command in listOf("pause","unpause","remove") && gid.matches(Regex("[0-9a-fA-F]{16}")))
             rpc(command,JSONArray().put(gid)).toString()
