@@ -5,7 +5,7 @@
     },
     "name": "Kitsura",
     "slug": "kitsura",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "orientation": "portrait",
     "icon": "./assets/kitsura-icon.png",
     "scheme": "kitsura",
@@ -106,7 +106,7 @@
           ]
         }
       ],
-      "versionCode": 100,
+      "versionCode": 200,
       "icon": "./assets/kitsura-icon.png"
     },
     "web": {
