@@ -20,6 +20,7 @@ const media = requireOptionalNativeModule<{
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { renamePlan } from '../utils/fileManager/renamePlan';
 import { assertVacant } from '../utils/fileManager/operations';
+import { FileTools } from '../components/files/FileTools';
 
 type Entry = Directory | File;
 const text = { color: '#F0F8FF' };
@@ -65,6 +66,7 @@ export default function FileManager() {
   }
 
   const [tags,setTags]=useState<Record<string,string>>({});
+  const originalTags=useRef<Record<string,string>>({});
   const [editing,setEditing]=useState<string|null>(null);
   const tagFields=['title','artist','album','albumArtist','year','track','disc','genre','genreCode'];
   const lock = useRef(false);
@@ -178,7 +180,7 @@ export default function FileManager() {
       try {
         values.originalArtwork=(await media.readArtwork(uri))??'';
       } catch {}
-      setTags(values);setEditing(uri);
+      originalTags.current={...values};setTags(values);setEditing(uri);
     } catch {Alert.alert('Unable to read media tags');}
     finally {lock.current=false;setBusy(false);}
   }
@@ -194,14 +196,14 @@ export default function FileManager() {
       const ext=flac?'flac':'mp3';
       const name=file.name.slice(0,-(ext.length+1))+'-edited.'+ext;
       assertVacant(dest.list().map(f=>f.name),[name]);
-      const fields=Object.fromEntries(tagFields.map(key=>[key,tags[key]??'']));
+      const fields=Object.fromEntries(tagFields.filter(key=>(tags[key]??'')!==(originalTags.current[key]??'')).map(key=>[key,tags[key]??'']));
       temp=new File(flac
         ? await media.editFlacCopy(file.uri,{
             ...fields,
             artworkAction:tags.artworkAction??'keep',
             artworkUri:tags.artworkUri??''
           })
-        : await media.editMp3Copy(file.uri,tags));
+        : await media.editMp3Copy(file.uri,{...fields,artworkAction:tags.artworkAction??'keep',artworkUri:tags.artworkUri??''}));
       assertVacant(dest.list().map(f=>f.name),[name]);
       temp.rename(name);
       await temp.copy(dest,{overwrite:false});
@@ -342,6 +344,7 @@ export default function FileManager() {
       {!!notice&&<Text style={muted}>{notice}</Text>}{!!error&&<Text accessibilityRole="alert" style={{color:'#FF8080'}}>{error}</Text>}
       {!!current&&<View style={{gap:8}}><TextInput editable={!busy} value={folderName} onChangeText={setFolderName} placeholder="New folder name" placeholderTextColor="#83C8FF" style={{...text,padding:10,backgroundColor:'#101D2B'}}/><Action label="Create folder" disabled={busy||!folderName.trim()} onPress={()=>void run('folder')}/></View>}
       {!!current&&<TextInput editable={!busy} value={query} onChangeText={setQuery} placeholder="Filter by filename" placeholderTextColor="#83C8FF" style={{...text,padding:10,backgroundColor:'#101D2B'}}/>}
+      {!!current&&<FileTools key={current.uri} current={current} selected={chosen} busy={busy} setBusy={setBusy} lock={lock}/>}
       {chosen.length>0&&<View style={{gap:8,padding:10,backgroundColor:'#101D2B'}}><Text style={text}>Batch rename preview · {chosen.length} files</Text><TextInput editable={!busy} value={prefix} onChangeText={setPrefix} placeholder="Prefix, e.g. Album-" placeholderTextColor="#83C8FF" style={{...text,borderWidth:1,borderColor:'#124B80',padding:10}}/>
       {([['Suffix',suffix,setSuffix],['Find text',find,setFind],['Replace with',replacement,setReplacement],['Extension',extension,setExtension],['Template: {name} - {number}',template,setTemplate]] as const).map(([label,value,change])=><TextInput key={label} editable={!busy} value={value} onChangeText={change} placeholder={label} placeholderTextColor="#83C8FF" style={{...text,padding:10,borderWidth:1,borderColor:'#124B80'}}/>)}
       <Action label={numbering?'Numbering: On':'Numbering: Off'} disabled={busy} onPress={()=>setNumbering(v=>!v)}/>

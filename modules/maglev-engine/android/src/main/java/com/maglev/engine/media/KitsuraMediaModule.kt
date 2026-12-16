@@ -190,19 +190,19 @@ class KitsuraMediaModule : Module() {
             try {
                 reader.setDataSource(context, source)
                 val keys = mapOf(
-                    "title" to 7,
-                    "artist" to 2,
-                    "album" to 1,
-                    "albumArtist" to 13,
-                    "genre" to 6,
-                    "year" to 8,
-                    "track" to 0,
-                    "disc" to 14,
-                    "durationMs" to 9,
-                    "mimeType" to 12,
-                    "width" to 18,
-                    "height" to 19,
-                    "bitrate" to 20
+                    "title" to MediaMetadataRetriever.METADATA_KEY_TITLE,
+                    "artist" to MediaMetadataRetriever.METADATA_KEY_ARTIST,
+                    "album" to MediaMetadataRetriever.METADATA_KEY_ALBUM,
+                    "albumArtist" to MediaMetadataRetriever.METADATA_KEY_ALBUMARTIST,
+                    "genre" to MediaMetadataRetriever.METADATA_KEY_GENRE,
+                    "year" to MediaMetadataRetriever.METADATA_KEY_YEAR,
+                    "track" to MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER,
+                    "disc" to MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER,
+                    "durationMs" to MediaMetadataRetriever.METADATA_KEY_DURATION,
+                    "mimeType" to MediaMetadataRetriever.METADATA_KEY_MIMETYPE,
+                    "width" to MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH,
+                    "height" to MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT,
+                    "bitrate" to MediaMetadataRetriever.METADATA_KEY_BITRATE
                 )
                 keys.mapValues { reader.extractMetadata(it.value) }
             } finally {

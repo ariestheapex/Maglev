@@ -18,6 +18,11 @@ class KitsuraArchiveModule : Module() {
             ).toString()
         }
 
+        AsyncFunction("compressSelection") { encoded: String, password: String ->
+            val context = appContext.reactContext ?: error("Context unavailable")
+            KitsuraArchiveStorage.compressSelection(context, encoded, password).toString()
+        }
+
         AsyncFunction("cleanup") { jobId: String ->
             val context = appContext.reactContext
                 ?: error("Context unavailable")
