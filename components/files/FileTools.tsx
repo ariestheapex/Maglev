@@ -4,6 +4,7 @@ import { Directory, File } from 'expo-file-system';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { assertVacant } from '../../utils/fileManager/operations';
 import { LanSender } from './LanSender';
+import { SyncPanel } from './SyncPanel';
 
 const tools = requireOptionalNativeModule<{
   hashCandidates(request:string):Promise<string>;
@@ -102,6 +103,7 @@ export function FileTools({current,selected,busy,setBusy,lock}:Props) {
     {!!tools&&<><Button label="Analyze folder and find duplicates" disabled={busy} onPress={()=>void run('scan')}/>{!!report&&<Text selectable style={muted}>{report}</Text>}
     {selected.length>0&&<Button label={'Share selected files ('+selected.length+')'} disabled={busy} onPress={()=>void run('share')}/>}</>}
     <LanSender selected={selected} busy={busy} setBusy={setBusy} lock={lock}/>
+    <SyncPanel selected={selected} busy={busy} setBusy={setBusy} lock={lock}/>
     <Text style={muted}>Cloud or synced folders: choose a folder exposed by your installed Android document provider. Copy files to it using the File Manager. Automatic synchronization requires a separate engine.</Text>
     {!!archive&&<><Text style={muted}>7z archive · original files retained</Text><TextInput editable={!busy} value={name} onChangeText={setName} placeholder="Archive name" placeholderTextColor="#83C8FF" style={{color:'#F0F8FF',padding:10,borderWidth:1,borderColor:'#124B80'}}/><TextInput editable={!busy} secureTextEntry value={password} onChangeText={setPassword} placeholder="Optional 7z password" placeholderTextColor="#83C8FF" style={{color:'#F0F8FF',padding:10,borderWidth:1,borderColor:'#124B80'}}/>
     {selected.length>0&&<Button label="Compress selected files into 7z" disabled={busy||!name.trim()} onPress={()=>void run('selected')}/>}

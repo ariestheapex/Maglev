@@ -359,6 +359,15 @@ jobs:
           done
           ls -l modules/maglev-engine/android/src/main/jniLibs/*/
 
+      - name: Setup Go for experimental sync engines
+        uses: actions/setup-go@v5
+        with:
+          go-version: 'stable'
+          cache: false
+      - name: Build optional ARM64 sync engines
+        continue-on-error: true
+        run: bash scripts/build-kitsura-sync.sh
+
       - name: Stage Kitsura download engines
         run: |
           python3 scripts/stage-kitsura-aria2.py --stage
