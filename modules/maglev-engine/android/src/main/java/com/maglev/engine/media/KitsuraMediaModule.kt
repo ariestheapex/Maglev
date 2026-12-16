@@ -30,11 +30,57 @@ class KitsuraMediaModule : Module() {
                     fields.put(org.json.JSONArray().put(key).put(value))
                 }
 
+                var artwork: java.io.File? = null
+                try {
+                    when (tags["artworkAction"]) {
+                        "remove" -> fields.put(
+                            org.json.JSONArray().put("artworkRemove").put("true"))
+                        "replace" -> {
+                            val imageUri = Uri.parse(
+                                tags["artworkUri"] ?: error("No artwork selected"))
+                            require(imageUri.scheme == "content" || imageUri.scheme == "file")
+
+                            val image = java.io.File.createTempFile(
+                                "kitsura-artwork-", ".img", context.cacheDir)
+                            artwork = image
+
+                            context.contentResolver.openInputStream(imageUri)?.use { input ->
+                                image.outputStream().use { out ->
+                                    val buffer = ByteArray(8192)
+                                    var total = 0
+                                    while (true) {
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        total += count
+                                        require(total <= 5 * 1024 * 1024) {
+                                            "Artwork exceeds 5 MB"
+                                        }
+                                        out.write(buffer, 0, count)
+                                    }
+                                }
+                            } ?: error("Cannot read artwork")
+
+                            val opts = android.graphics.BitmapFactory.Options()
+                            opts.inJustDecodeBounds = true
+                            android.graphics.BitmapFactory.decodeFile(image.absolutePath, opts)
+                            require(opts.outMimeType == "image/jpeg" ||
+                                opts.outMimeType == "image/png")
+                            require(opts.outWidth in 1..4096 &&
+                                opts.outHeight in 1..4096)
+
+                            fields.put(org.json.JSONArray()
+                                .put("artworkPath").put(image.absolutePath))
+                        }
+                    }
                 val result = KitsuraFlacNative.edit(
                     output.absolutePath, fields.toString()
                 ) ?: error("Native metadata engine unavailable")
 
                 check(result.isEmpty()) { result }
+                } finally {
+                    artwork?.delete()
+                }
+
                 Uri.fromFile(output).toString()
             } catch (e: Throwable) {
                 output.delete()

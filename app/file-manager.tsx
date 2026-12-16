@@ -108,7 +108,11 @@ export default function FileManager() {
       assertVacant(dest.list().map(f=>f.name),[name]);
       const fields=Object.fromEntries(tagFields.map(key=>[key,tags[key]??'']));
       temp=new File(flac
-        ? await media.editFlacCopy(file.uri,fields)
+        ? await media.editFlacCopy(file.uri,{
+            ...fields,
+            artworkAction:tags.artworkAction??'keep',
+            artworkUri:tags.artworkUri??''
+          })
         : await media.editMp3Copy(file.uri,tags));
       assertVacant(dest.list().map(f=>f.name),[name]);
       temp.rename(name);
@@ -275,11 +279,11 @@ export default function FileManager() {
             accessibilityLabel="Original album artwork"
             style={{width:160,height:160,alignSelf:'center'}}/>
         }
-        {!chosen[0].name.toLowerCase().endsWith('.flac')&&<>
+        <>
         <Action label="Choose artwork"  disabled={busy} onPress={()=>void pickArtwork()}/>
         <Action label="Remove artwork" disabled={busy} onPress={()=>setTags(old=>({...old,artworkAction:'remove'}))}/>
         <Action label="Keep original artwork" disabled={busy} onPress={()=>setTags(old=>({...old,artworkAction:'keep'}))}/>
-        <Text style={muted}>Disc: 1 or 1/2. Genre description takes precedence over numeric genre code.</Text></>}
+        <Text style={muted}>Disc: 1 or 1/2. Genre description takes precedence over numeric genre code.</Text></>
         <Action label="Save edited copy" disabled={busy} onPress={()=>void saveTags(chosen[0])}/>
         <Action label="Close editor" disabled={busy} onPress={()=>setEditing(null)}/>
       </View>}
