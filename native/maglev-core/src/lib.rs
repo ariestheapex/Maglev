@@ -44,3 +44,5 @@ pub mod archive_inspect;
 pub mod archive_extract;
 
 pub mod archive_compress;
+
+pub mod archive_zip;
