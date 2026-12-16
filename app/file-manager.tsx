@@ -5,6 +5,11 @@ import { Directory, File } from 'expo-file-system';
 import * as ArtworkPicker from 'expo-document-picker';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 
+const archive = requireOptionalNativeModule<{
+  execute(uri:string,name:string,format:string,operation:string,password:string):Promise<string>;
+  cleanup(jobId:string):Promise<boolean>;
+}>('KitsuraArchive');
+
 const media = requireOptionalNativeModule<{
   inspect(uri:string):Promise<Record<string,string|null>>;
   readArtwork(uri:string):Promise<string|null>;
@@ -63,6 +68,89 @@ export default function FileManager() {
   const [editing,setEditing]=useState<string|null>(null);
   const tagFields=['title','artist','album','albumArtist','year','track','disc','genre','genreCode'];
   const lock = useRef(false);
+
+  const [archivePassword,setArchivePassword]=useState('');
+  const [archiveFormat,setArchiveFormat]=useState<'7z'|'zip'>('7z');
+
+  async function archiveOperation(file:File,operation:string) {
+    if(lock.current||!archive)return;
+    lock.current=true;setBusy(true);
+    let jobId:string|undefined;
+
+    try {
+      const format=operation==='compress'
+        ? archiveFormat
+        : file.name.toLowerCase().endsWith('.7z')?'7z':'zip';
+
+      if(format==='zip'&&archivePassword)
+        throw new Error('Encrypted ZIP is not supported yet');
+
+      let dest:Directory|undefined;
+      if(operation!=='inspect') {
+        try {dest=await Directory.pickDirectoryAsync();}
+        catch {return;}
+      }
+
+      const result=JSON.parse(await archive.execute(
+        file.uri,file.name,format,operation,archivePassword));
+
+      jobId=result.jobId;
+
+      if(!result.ok)throw new Error('Archive operation failed');
+
+      if(operation==='inspect') {
+        const entries=result.data.entries as {
+          name:string;size:number;directory:boolean
+        }[];
+
+        Alert.alert('Archive contents',
+          entries.length+' entries: '+result.data.totalSize+' bytes'+
+          '\n'+entries.slice(0,40).map(e=>
+            (e.directory?'Folder: ':'')+e.name+
+            ' ('+e.size+' bytes)').join('\n')+
+          (entries.length>40?'\nMore entries omitted':''));
+
+      } else if(dest) {
+        const name=operation==='compress'
+          ? file.name+'.'+format
+          : file.name+'-extracted';
+
+        assertVacant(dest.list().map(e=>e.name),[name]);
+
+        if(operation==='compress') {
+          const output=new File(result.outputUri);
+          output.rename(name);
+          await output.copy(dest,{overwrite:false});
+        } else {
+          const output=new Directory(result.outputUri);
+
+          async function copyFolder(src:Directory,target:Directory) {
+            for(const entry of src.list()) {
+              assertVacant(target.list().map(e=>e.name),[entry.name]);
+              if(entry instanceof Directory) {
+                await copyFolder(entry,target.createDirectory(entry.name));
+              } else {
+                await entry.copy(target,{overwrite:false});
+              }
+            }
+          }
+
+          await copyFolder(output,dest.createDirectory(name));
+        }
+
+        Alert.alert('Archive operation completed','Original file preserved.');
+      }
+    } catch(e) {
+      Alert.alert('Archive operation failed',
+        (e instanceof Error?e.message:'Check archive and storage access')+
+        '\nAn interrupted export may leave partial output.');
+    } finally {
+      try {if(jobId)await archive.cleanup(jobId);}catch{}
+      setArchivePassword('');
+      lock.current=false;setBusy(false);
+    }
+  }
+
 
   async function pickArtwork() {
     if(lock.current)return;
@@ -288,6 +376,25 @@ export default function FileManager() {
         <Action label="Close editor" disabled={busy} onPress={()=>setEditing(null)}/>
       </View>}
       </>}
+      {!!archive&&<View style={{gap:8,padding:10,backgroundColor:'#07121F'}}>
+        <Text style={text}>Archive manager</Text>
+        <TextInput secureTextEntry editable={!busy}
+          value={archivePassword} onChangeText={setArchivePassword}
+          placeholder="7z password (optional)"
+          placeholderTextColor="#83C8FF"
+          autoCapitalize="none" autoCorrect={false}
+          style={{...text,padding:10,borderWidth:1,borderColor:'#124B80'}}/>
+        <Action label={'Compression format: '+archiveFormat}
+          disabled={busy} onPress={()=>setArchiveFormat(v=>v==='7z'?'zip':'7z')}/>
+        <Action label="Compress selected file"
+          disabled={busy} onPress={()=>void archiveOperation(chosen[0],'compress')}/>
+        {/\.(7z|zip)$/i.test(chosen[0].name)&&<>
+          <Action label="Inspect archive" disabled={busy}
+            onPress={()=>void archiveOperation(chosen[0],'inspect')}/>
+          <Action label="Extract archive" disabled={busy}
+            onPress={()=>void archiveOperation(chosen[0],'extract')}/>
+        </>}
+      </View>}
       <Action label="Inspect media metadata" disabled={busy} onPress={()=>void inspectMedia(chosen[0].uri)}/><Action label="Rename file" disabled={busy||!newName.trim()} onPress={()=>void run('rename')}/></>}
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><Action label="Apply batch rename" disabled={busy||plan.some(r=>!!r.problem)} onPress={()=>void run('batch')}/><Action label="Organize music" disabled={busy||!media} onPress={()=>void organizeMusic()}/><Action label="Copy to folder" disabled={busy} onPress={()=>void run('copy')}/><Action label="Move to folder" disabled={busy} onPress={()=>void run('move')}/><Action label="Delete files" disabled={busy} onPress={()=>void run('delete')}/></View><Action label="Clear selection" disabled={busy} onPress={()=>setSelected([])}/>{plan.slice(0,100).map((r,i)=><Text key={i} style={r.problem?{color:'#FF8080'}:muted}>{r.from} → {r.to}{r.problem?' · '+r.problem:''}</Text>)}</View>}
     </View>} ListEmptyComponent={<Text style={muted}>{current?'No matching files':'Select a folder to begin.'}</Text>} renderItem={({item})=>{

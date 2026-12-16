@@ -10,7 +10,8 @@
       "com.maglev.engine.soulseek.KitsuraSoulseekModule",
       "com.maglev.engine.usenet.KitsuraUsenetModule",
       "com.maglev.engine.aria.KitsuraAriaModule",
-      "com.maglev.engine.media.KitsuraMediaModule"
+      "com.maglev.engine.media.KitsuraMediaModule",
+      "com.maglev.engine.archive.KitsuraArchiveModule"
     ]
   }
 }
