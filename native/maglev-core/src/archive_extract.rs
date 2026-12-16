@@ -18,11 +18,12 @@ fn safe_path(name: &str) -> Result<PathBuf, Error> {
 pub fn extract_archive(
     source: &Path,
     destination: &Path,
+    password: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     const LIMIT: u64 = 2 * 1024 * 1024 * 1024;
 
     let mut reader = ArchiveReader::open(
-        source, Password::empty()
+        source, Password::from(password)
     )?;
 
     let archive = reader.archive();

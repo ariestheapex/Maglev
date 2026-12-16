@@ -2,11 +2,11 @@ use sevenz_rust2::{ArchiveReader, Password};
 use serde_json::{json, Value};
 use std::path::Path;
 
-pub fn inspect_archive(path: &Path)
+pub fn inspect_archive(path: &Path, password: &str)
     -> Result<Value, String>
 {
     let reader = ArchiveReader::open(
-        path, Password::empty()
+        path, Password::from(password)
     ).map_err(|e| e.to_string())?;
 
     let archive = reader.archive();

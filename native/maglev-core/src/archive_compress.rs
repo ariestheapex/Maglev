@@ -4,6 +4,7 @@ use std::path::Path;
 pub fn compress_archive(
     source: &Path,
     destination: &Path,
+    password: &str,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut total = 0u64;
     let mut count = 0usize;
@@ -24,7 +25,15 @@ pub fn compress_archive(
         .create_new(true)
         .open(destination)?;
 
-    match sevenz_rust2::compress(source, output) {
+    let result = if password.is_empty() {
+        sevenz_rust2::compress(source, output)
+    } else {
+        sevenz_rust2::compress_encrypted(
+            source, output, password.into()
+        )
+    };
+
+    match result {
         Ok(_) => Ok(()),
         Err(e) => {
             fs::remove_file(destination)?;

@@ -40,7 +40,7 @@ cbc = { version = "=0.1.2", features = ["alloc"] }
 # from its own C source into this library by the `cc` build step in the same NDK run as everything else. Static: the
 # source is public and the licence page in About names it. Pinned exactly: this crate vendors LAME 4.0.
 mp3lame-sys = "=0.2.0"
-sevenz-rust2 = "=0.28.0"
+sevenz-rust2 = { version = "=0.28.0", features = ["aes256"] }
 
 # reqwest 0.13's `rustls` feature hard-wires rustls-platform-verifier, which on Android needs a JNI
 # init plus a Kotlin companion component. reqwest has no feature to pick another verifier and
