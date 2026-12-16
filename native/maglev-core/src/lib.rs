@@ -36,3 +36,5 @@ pub mod jni;
 pub use config::NativeConfig;
 pub use engine::MaglevEngine;
 pub use error::{EngineError, ErrorCode};
+
+pub mod flac_tags;
